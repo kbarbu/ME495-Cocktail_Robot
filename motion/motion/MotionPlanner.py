@@ -26,13 +26,18 @@ class MotionPlanner():
 
     def execute_plan(self, plan):
         goal = ExecuteTrajectory.Goal()
-        goal.trajectory = plan.result.solution # plan is a future obj
-        self.node._cli_traj.send_goal_async(goal)
+        goal.trajectory = plan.result.planned_trajectory # plan is a future obj
+        return self.node._cli_traj.send_goal_async(goal)
 
-    def plan_cartesian(self, waypoints, execute_later: bool):
+    def plan_cartesian(self, waypoints, start_config: JointState, execute_later: bool):
         self.cartreq.group_name = "fer_arm"
         self.cartreq.waypoints = waypoints
+        self.cartreq.max_step = 0.01
+        if start_config is not None:
+            self.cartreq.start_state.joint_state = start_config
+        
         path = self.cart.call_async(self.cartreq)
+
 
         if execute_later:
             return path # future obj
@@ -43,7 +48,7 @@ class MotionPlanner():
         goal = MoveGroup.Goal()
         goal.request.group_name = "fer_arm"
 
-        if start_joint:
+        if start_joint is not None:
             goal.request.start_state.joint_state = start_joint
 
         constraint = Constraints()
@@ -65,7 +70,7 @@ class MotionPlanner():
     def plan_pose(self, start_config: JointState, goal_config: PoseStamped, execute_later: bool):
         goal = MoveGroup.Goal()
         goal.request.group_name = "fer_arm"
-        if start_config:
+        if start_config is not None:
             goal.request.start_state.joint_state = start_config
 
         sphere = SolidPrimitive(type=SolidPrimitive.SPHERE, dimensions=[0.01])
@@ -98,7 +103,7 @@ class MotionPlanner():
     def plan_named_config(self, start_config: JointState, named_config: str, execute_later: bool):
         goal = MoveGroup.Goal()
         goal.request.group_name = "fer_arm"
-        if start_config:
+        if start_config is not None:
             goal.request.start_state.joint_state = start_config
 
         constraint = Constraints()
