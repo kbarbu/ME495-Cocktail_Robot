@@ -1,9 +1,6 @@
-import rclpy
 from rclpy.node import Node
-from rclpy.action import ActionServer, ActionClient
-from rclpy.service import ServiceClient
+from rclpy.action import ActionClient
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
-from rclpy.executors import ExternalShutdownException
 from sensor_msgs.msg import JointState
 
 from geometry_msgs.msg import Pose, PoseStamped
@@ -11,8 +8,9 @@ from geometry_msgs.msg import Pose, PoseStamped
 from shape_msgs.msg import SolidPrimitive
 
 from moveit_msgs.msg import Constraints, PositionConstraint, JointConstraint, OrientationConstraint,BoundingVolume
-from moveit_msgs.action import MoveGroup
+from moveit_msgs.action import MoveGroup, ExecuteTrajectory
 from moveit_msgs.srv import GetCartesianPath
+
 
 class MotionPlanner():
     def __init__(self, node: Node):
@@ -21,16 +19,27 @@ class MotionPlanner():
         self._cbgroup = MutuallyExclusiveCallbackGroup()
 
         self.node._client = ActionClient(node, MoveGroup, "move_action")
+        self.node._cli_traj = ActionClient(node, ExecuteTrajectory, "execute_trajectory")
         self.cart = self.node.create_client(GetCartesianPath, "/compute_cartesian_path")
 
         self.cartreq = GetCartesianPath.Request()
 
-    def plan_cartesian(self, waypoints):
+    def execute_plan(self, plan):
+        goal = ExecuteTrajectory.Goal()
+        goal.trajectory = plan.result.solution # plan is a future obj
+        self.node._cli_traj.send_goal_async(goal)
+
+    def plan_cartesian(self, waypoints, execute_later: bool):
         self.cartreq.group_name = "fer_arm"
         self.cartreq.waypoints = waypoints
-        return self.cart.call_async(self.cartreq)
+        path = self.cart.call_async(self.cartreq)
 
-    def plan_joints(self, goal_joint: JointState, start_joint: JointState):
+        if execute_later:
+            return path # future obj
+        else:
+            self.execute_plan(path)
+
+    def plan_joints(self, start_joint: JointState, goal_joint: JointState, execute_later: bool):
         goal = MoveGroup.Goal()
         goal.request.group_name = "fer_arm"
 
@@ -49,10 +58,11 @@ class MotionPlanner():
             constraint.joint_constraints.append(joint_constraint)
 
         goal.request.goal_constraints.append(constraint)
+        goal.planning_options.plan_only = execute_later
 
         return self.node._client.send_goal_async(goal)
 
-    def plan_pose(self, start_config: PoseStamped, goal_config: PoseStamped):
+    def plan_pose(self, start_config: JointState, goal_config: PoseStamped, execute_later: bool):
         goal = MoveGroup.Goal()
         goal.request.group_name = "fer_arm"
         if start_config:
@@ -81,5 +91,25 @@ class MotionPlanner():
         constraint.position_constraints.append(pc)
         constraint.orientation_constraints.append(oc)
         goal.request.goal_constraints.append(constraint)
+        goal.planning_options.plan_only = execute_later
 
         return self.node._client.send_goal_async(goal)
+
+    def plan_named_config(self, start_config: JointState, named_config: str, execute_later: bool):
+        goal = MoveGroup.Goal()
+        goal.request.group_name = "fer_arm"
+        if start_config:
+            goal.request.start_state.joint_state = start_config
+
+        constraint = Constraints()
+        named_joint_constraint = JointConstraint()
+        named_joint_constraint.joint_name = named_config
+
+        constraint.joint_constraints.append(named_joint_constraint)
+        goal.request.goal_constraints.append(constraint)
+        goal.planning_options.plan_only = execute_later
+
+        return self.node._client.send_goal_async(goal)
+
+
+
