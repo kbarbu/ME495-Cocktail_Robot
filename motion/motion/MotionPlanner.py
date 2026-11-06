@@ -3,7 +3,7 @@ from rclpy.action import ActionClient
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from sensor_msgs.msg import JointState
 
-from geometry_msgs.msg import Pose, PoseStamped
+from geometry_msgs.msg import Pose, PoseStamped, Quaternion
 
 from shape_msgs.msg import SolidPrimitive
 
@@ -74,27 +74,37 @@ class MotionPlanner():
             goal.request.start_state.joint_state = start_config
 
         sphere = SolidPrimitive(type=SolidPrimitive.SPHERE, dimensions=[0.01])
-        goal_pose = Pose(position=goal_config.pose.position)
-
-        pc = PositionConstraint(
-            link_name="fer_manipulator", constraint_region=BoundingVolume(primitives=[sphere], 
-                                                                          primitive_poses=[goal_pose]),
-            weight=1.0
-        )
-        pc.header.frame_id = "world"
-
-        oc = OrientationConstraint(
-            link_name="fer_manipulator", orientation=goal_config.pose.orientation,
-            absolute_x_axis_tolerance=0.01,
-            absolute_y_axis_tolerance=0.01,
-            absolute_z_axis_tolerance=0.01,
-            weight=1.0
-        )
-        oc.header.frame_id = "world"
+        goal_pose = Pose()
 
         constraint = Constraints()
-        constraint.position_constraints.append(pc)
-        constraint.orientation_constraints.append(oc)
+
+        # position is not specified
+        if goal_config.pose.position.x == 0.0 and goal_config.pose.position.y == 0.0 and goal_config.pose.position.z == 0.0:
+            goal_pose.position = goal_config.pose.position
+        else:
+            pc = PositionConstraint(
+                link_name="fer_manipulator", constraint_region=BoundingVolume(primitives=[sphere],
+                                                                            primitive_poses=[goal_pose]),
+                weight=1.0
+            )
+            pc.header.frame_id = "world"
+            constraint.position_constraints.append(pc)
+        
+        # orientation is not specified
+        if goal_config.pose.orientation.x == 0.0 and goal_config.pose.orientation.y == 0.0 and goal_config.pose.orientation.z == 0.0 and goal_config.pose.orientation.w == 0.0:
+            goal_pose.orientation = Quaternion(x=0.0, y=0.0, z=0.0, z=1.0) # identity
+        else:
+            oc = OrientationConstraint(
+                link_name="fer_manipulator",
+                orientation=goal_config.pose.orientation,
+                absolute_x_axis_tolerance=0.01,
+                absolute_y_axis_tolerance=0.01,
+                absolute_z_axis_tolerance=0.01,
+                weight=1.0
+            )
+            oc.header.frame_id = "world"
+            constraint.orientation_constraints.append(oc)
+
         goal.request.goal_constraints.append(constraint)
         goal.planning_options.plan_only = execute_later
 
