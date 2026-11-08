@@ -2,7 +2,7 @@ import rclpy
 import tf2_ros
 from builtin_interfaces.msg import Duration
 from geometry_msgs.msg import Pose, PoseStamped
-from moveit_msgs.msg import AttachedCollisionObject, MoveItErrorCodes, PositionIKRequest
+from moveit_msgs.msg import MoveItErrorCodes, PositionIKRequest
 from moveit_msgs.msg import RobotState as RS
 from moveit_msgs.srv import GetPositionFK, GetPositionIK
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
@@ -25,8 +25,8 @@ class RobotState:
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self.node)
 
-        self.base_link = None
-        self.ee_link = None
+        self.base_link = 'base'
+        self.ee_link = 'fer_hand_tcp'
         self.group = 'fer_arm'
 
     def get_ee_location(self):
@@ -44,12 +44,24 @@ class RobotState:
         return pose
 
     def joint_state_callback(self, msg):
+        """
+        desc.
+
+        Args:
+            msg (sensor_msgs/JointState)
+        """
         self.joints = msg
 
     def get_joint_config(self):
+        """
+        desc.
+
+        Returns:
+            self.joints (sensor_msgs/JointState)
+        """
         return self.joints
 
-    async def inverse_kin(self, pose=None, joints=None, collisons=True):
+    async def inverse_kin(self, pose=None, joints=None, collisons=True, objects=None):
         """
         desc.
 
@@ -57,6 +69,10 @@ class RobotState:
             pose (geometry_msgs/Pose)
             joints (sensor_msgs/JointState)
             collisons (bool)
+            objects (moveit_msgs/AttachedCollisionObject[])
+
+        Returns:
+            response.solution.joint_state (sensor_msgs/JointState)
         """
         if pose is None:
             pose = self.get_ee_location()
@@ -64,7 +80,6 @@ class RobotState:
             joints = self.get_joint_config()
         if not self.ik.wait_for_service(timeout_sec = 1.0):
             raise RuntimeError(f"Timeout waiting for service {self.ik.service_name}.")
-        
 
         stamp = PoseStamped()
         stamp.header.frame_id = self.base_link
@@ -72,8 +87,11 @@ class RobotState:
 
         state = RS()
         state.joint_state = joints
-        # state.attached_collision_objects = AttachedCollisionObject()
-        # state.is_diff = True
+        if objects is None:
+            state.attached_collision_objects = []
+        else:
+            state.attached_collision_objects = objects
+        state.is_diff = True
 
         ik_request = PositionIKRequest()
         ik_request.group_name = self.group
@@ -81,7 +99,7 @@ class RobotState:
         ik_request.robot_state = state
         ik_request.pose_stamped = stamp
         ik_request.avoid_collisions = collisons
-        # ik_request.timeout = Duration(sec=1)
+        ik_request.timeout = Duration(sec=1)
 
         response = await self.ik.call_async(GetPositionIK.Request(ik_request=ik_request))
         if response.error_code.val != MoveItErrorCodes.SUCCESS:
@@ -115,4 +133,3 @@ class RobotState:
             return None
 
         return response.pose_stamped[0].pose
-
