@@ -73,7 +73,7 @@ class PickNode(Node):
         # Configure vertical movement.
         self.declare_parameter("lower_distance", 0.10)
         self.declare_parameter("lift_distance", 0.03)  # TODO: Verify lift height.
-        self.declare_parameter("end_effector_link", "fer_manipulator")
+        self.declare_parameter("end_effector_link", "fer_hand_tcp")
 
         self.lower_distance = self.get_parameter("lower_distance").value
         self.lift_distance = self.get_parameter("lift_distance").value
