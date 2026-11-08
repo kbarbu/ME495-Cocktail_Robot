@@ -25,6 +25,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
+            'pick_node = motion.pick_node:main',
         ],
     },
 )
