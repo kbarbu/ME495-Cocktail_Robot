@@ -381,7 +381,7 @@ class PickNode(Node):
             Trigger.Response: Indicates whether the requested operations succeeded.
         """
         goal_pose = PoseStamped()
-        goal_pose.header.frame_id = "world"
+        goal_pose.header.frame_id = "base"
 
         # TODO: Replace example coordinates with the actual scene values.
         goal_pose.pose.position.x = 0.4

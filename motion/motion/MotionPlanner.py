@@ -75,6 +75,8 @@ class MotionPlanner():
 
         sphere = SolidPrimitive(type=SolidPrimitive.SPHERE, dimensions=[0.01])
         goal_pose = Pose()
+        goal_pose.position = goal_config.pose.position
+        goal_pose.orientation.w = 1.0
 
         constraint = Constraints()
 
@@ -83,11 +85,15 @@ class MotionPlanner():
             goal_pose.position = goal_config.pose.position
         else:
             pc = PositionConstraint(
-                link_name="fer_manipulator", constraint_region=BoundingVolume(primitives=[sphere],
+                link_name="fer_hand_tcp", constraint_region=BoundingVolume(primitives=[sphere],
                                                                             primitive_poses=[goal_pose]),
                 weight=1.0
             )
+<<<<<<< HEAD
             pc.header.frame_id = "base"
+=======
+            pc.header.frame_id = goal_config.header.frame_id
+>>>>>>> 3590333 (Fixed planning constraints and reference frames)
             constraint.position_constraints.append(pc)
         
         # orientation is not specified
@@ -95,14 +101,18 @@ class MotionPlanner():
             goal_pose.orientation = Quaternion(x=0.0, y=0.0, z=0.0, w=1.0) # identity
         else:
             oc = OrientationConstraint(
-                link_name="fer_manipulator",
+                link_name="fer_hand_tcp",
                 orientation=goal_config.pose.orientation,
                 absolute_x_axis_tolerance=0.01,
                 absolute_y_axis_tolerance=0.01,
                 absolute_z_axis_tolerance=0.01,
                 weight=1.0
             )
+<<<<<<< HEAD
             oc.header.frame_id = "base"
+=======
+            oc.header.frame_id = goal_config.header.frame_id
+>>>>>>> 3590333 (Fixed planning constraints and reference frames)
             constraint.orientation_constraints.append(oc)
 
         goal.request.goal_constraints.append(constraint)
