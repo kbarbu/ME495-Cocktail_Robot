@@ -92,7 +92,7 @@ class MotionPlanner():
         
         # orientation is not specified
         if goal_config.pose.orientation.x == 0.0 and goal_config.pose.orientation.y == 0.0 and goal_config.pose.orientation.z == 0.0 and goal_config.pose.orientation.w == 0.0:
-            goal_pose.orientation = Quaternion(x=0.0, y=0.0, z=0.0, z=1.0) # identity
+            goal_pose.orientation = Quaternion(x=0.0, y=0.0, w=0.0, z=1.0) # identity
         else:
             oc = OrientationConstraint(
                 link_name="fer_manipulator",
