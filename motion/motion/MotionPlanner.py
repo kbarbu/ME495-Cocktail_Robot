@@ -22,32 +22,44 @@ class MotionPlanner():
         self.node._cli_traj = ActionClient(node, ExecuteTrajectory, "execute_trajectory")
         self.cart = self.node.create_client(GetCartesianPath, "/compute_cartesian_path")
 
-        self.cartreq = GetCartesianPath.Request()
-
     def execute_plan(self, plan):
         goal = ExecuteTrajectory.Goal()
-        goal.trajectory = plan.result.planned_trajectory # plan is a future obj
+        goal.trajectory = plan.solution # trajectory
         return self.node._cli_traj.send_goal_async(goal)
 
     def plan_cartesian(self, waypoints, start_config: JointState, execute_later: bool):
+        self.cartreq = GetCartesianPath.Request()
+        self.cartreq.frame_id = "base"
         self.cartreq.group_name = "fer_arm"
-        self.cartreq.waypoints = waypoints
+        self.cartreq.link_name = "fer_hand_tcp"
+        self.cartreq.waypoints = waypoints # list
         self.cartreq.max_step = 0.01
+        # TODO: CITATION
+        self.cartreq.jump_threshold = 0.0
+        self.cartreq.avoid_collisions = True
+        self.cartreq.start_state.is_diff = True
+        # 
         if start_config is not None:
             self.cartreq.start_state.joint_state = start_config
         
         path = self.cart.call_async(self.cartreq)
 
-
         if execute_later:
             return path # future obj
         else:
-            self.execute_plan(path)
+            # TODO: cite
+            def _execute_when_ready(future):
+                res = future.result()
+                if (res is not None):
+                    self.execute_plan(res.solution)
+            path.add_done_callback(_execute_when_ready)
+            #
 
     def plan_joints(self, start_joint: JointState, goal_joint: JointState, execute_later: bool):
         goal = MoveGroup.Goal()
         goal.request.group_name = "fer_arm"
-
+        # TODO: CITATION
+        goal.request.start_state.is_diff = True
         if start_joint is not None:
             goal.request.start_state.joint_state = start_joint
 
@@ -70,11 +82,13 @@ class MotionPlanner():
     def plan_pose(self, start_config: JointState, goal_config: PoseStamped, execute_later: bool):
         goal = MoveGroup.Goal()
         goal.request.group_name = "fer_arm"
+        goal.request.start_state.is_diff = True
         if start_config is not None:
             goal.request.start_state.joint_state = start_config
 
         sphere = SolidPrimitive(type=SolidPrimitive.SPHERE, dimensions=[0.01])
         goal_pose = Pose()
+        goal_pose.position = goal_config.pose.position
 
         constraint = Constraints()
 
@@ -83,7 +97,7 @@ class MotionPlanner():
             goal_pose.position = goal_config.pose.position
         else:
             pc = PositionConstraint(
-                link_name="fer_manipulator", constraint_region=BoundingVolume(primitives=[sphere],
+                link_name="fer_hand_tcp", constraint_region=BoundingVolume(primitives=[sphere],
                                                                             primitive_poses=[goal_pose]),
                 weight=1.0
             )
@@ -95,7 +109,7 @@ class MotionPlanner():
             goal_pose.orientation = Quaternion(x=0.0, y=0.0, z=0.0, w=1.0) # identity
         else:
             oc = OrientationConstraint(
-                link_name="fer_manipulator",
+                link_name="fer_hand_tcp",
                 orientation=goal_config.pose.orientation,
                 absolute_x_axis_tolerance=0.01,
                 absolute_y_axis_tolerance=0.01,
@@ -111,8 +125,10 @@ class MotionPlanner():
         return self.node._client.send_goal_async(goal)
 
     def plan_named_config(self, start_config: JointState, named_config: str, execute_later: bool):
+        # named config might not work
         goal = MoveGroup.Goal()
         goal.request.group_name = "fer_arm"
+        goal.request.start_state.is_diff = True
         if start_config is not None:
             goal.request.start_state.joint_state = start_config
 
