@@ -1,0 +1,7 @@
+[1j] GPT-6, OpenAI ChatGPT. Used: November 2026.
+
+Used for explanations, implementation guidance, and debugging of portions of `pick_node.py`, including Cartesian movements, gripper actions, collision-object handling, asynchronous ROS 2 operations, and `deepcopy()`.
+
+Also assisted with `pickplace.launch.xml`, `setup.py`, and identifying a syntax error in `MotionPlanner.py`.
+
+Initial portions of `pick_node.py` were developed independently, with subsequent sections implemented through a combination of personal work and AI assistance.

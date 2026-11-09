@@ -167,6 +167,7 @@ class PickNode(Node):
             self.get_logger().error("Gripper failed to close.")
             return False
 
+    # BEGIN_CITATION [1j]
     async def move_vertical(self, approach_pose, lifting = False):
         """Move the gripper vertically downward or upward.
 
@@ -499,3 +500,4 @@ def main(args=None):
 
 if __name__ == "__main__":
     main()
+    # END_CITATION
