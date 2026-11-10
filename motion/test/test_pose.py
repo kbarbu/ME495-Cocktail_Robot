@@ -78,7 +78,7 @@ class TestPoseMove(unittest.TestCase):
 
     def test_move(self):
         # Wait until move_group says it is ready to plan
-        assert self.node._client.wait_for_server(timeout_sec=30.0), 'move_group never came up'
+        assert self.planner._client.wait_for_server(timeout_sec=30.0), 'move_group never came up'
 
         # Wait for real joint states and tf, otherwise move_group plans from a default
         start_time = self.node.get_clock().now()
