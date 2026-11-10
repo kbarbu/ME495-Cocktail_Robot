@@ -1,9 +1,3 @@
-"""
-Add or remove boxes to the planning scene dynamically, at any location.
-Attach and detach collision objects to the robot's end-effector.
-Load a planning scene from parameters that specify the locations and sizes of objects.
-"""
-
 from geometry_msgs.msg import Pose
 from moveit_msgs.msg import AttachedCollisionObject, CollisionObject
 from moveit_msgs.msg import PlanningScene as PS
@@ -12,7 +6,23 @@ from shape_msgs.msg import SolidPrimitive
 
 
 class PlanningScene:
+    """
+    Publish changes to the MoveIt planning scene.
+
+    Add or remove boxes to the planning scene dynamically, at any location.
+    Attach and detach collision objects to the robot's end-effector.
+    Load a planning scene from parameters that specify the locations and sizes of objects.
+    """
+
     def __init__(self, node: Node):
+        """
+        Set up the class with the publisher.
+
+        Args:
+        ----
+        node (rclpy.node.Node): the shared user node
+
+        """
         self.node = node
         self.ps = self.node.create_publisher(PS, '/planning_scene', 10)
 
@@ -22,16 +32,19 @@ class PlanningScene:
 
     def make_box(self, name, pos, size, operation):
         """
-        desc.
+        Build a box Collision Object based on the parameters.
 
         Args:
-            name (string)
-            pos (float[3])
-            size (float[3])
-            operation (CollisionObject.ADD or CollisionObject.REMOVE)
+        ----
+        name (string): unique id of the created box
+        pos (float[3]): x, y, z position of the center of the box in meters
+        size (float[3]): x, y, z size of the box in meters
+        operation (CollisionObject.ADD or CollisionObject.REMOVE): add or remove box
 
-        Returns:
-            box (moveit_msgs/CollisionObject)
+        Returns
+        -------
+            box (moveit_msgs/CollisionObject) a message about the box
+
         """
         box = CollisionObject()
         box.id = name
@@ -52,12 +65,14 @@ class PlanningScene:
 
     def add_box(self, name, pos, size):
         """
-        desc.
+        Add a box to the planning scene.
 
         Args:
-            name (string)
-            pos (float[3])
-            size (float[3])
+        ----
+        name (string): unique id of the box
+        pos (float[3]): x, y, z position of the center of the box in meters
+        size (float[3]): x, y, z size of the box in meters
+
         """
         scene = PS()
         scene.is_diff = True
@@ -66,10 +81,12 @@ class PlanningScene:
 
     def remove_box(self, name):
         """
-        desc.
+        Remove a box from the planning scene.
 
         Args:
-            name (string)
+        ----
+        name (string): unique id of the box
+
         """
         box = CollisionObject()
         box.id = name
@@ -83,12 +100,14 @@ class PlanningScene:
 
     def attach(self, name, link=None, touch_links=None):
         """
-        desc.
+        Attach a Collision object to a link.
 
         Args:
-            name (string)
-            link (string)
-            touch_link (string[])
+        ----
+        name (string): unique id of the box
+        link (string): link to attach the object to
+        touch_links (string[]): links the object might touch
+
         """
         box = AttachedCollisionObject()
         if link is None:
@@ -110,11 +129,13 @@ class PlanningScene:
 
     def detach(self, name, link=None):
         """
-        desc.
+        Detach a Collision object from a link.
 
         Args:
-            name (string)
-            link (string)
+        ----
+        name (string): unique id of the box
+        link (string): link the object is attached to currently
+
         """
         box = AttachedCollisionObject()
         if link is None:
@@ -132,10 +153,12 @@ class PlanningScene:
 
     def load(self, obj):
         """
-        desc.
+        Load a set of boxes into the planning scene from a dictionary.
 
         Args:
-            obj (dict[]): 'name' (string), 'position' (float[3]), 'size' (float[3])
+        ----
+        obj (dict[]): 'name' (string), 'position' (float[3]), 'size' (float[3]): dictionary
+
         """
         for box in obj:
             self.add_box(box['name'], box['position'], box['size'])
