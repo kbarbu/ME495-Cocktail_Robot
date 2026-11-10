@@ -1,0 +1,7 @@
+.vscode
+__pycache__
+build/
+install/
+log/
+.ruff_cache
+.pytest_cache
