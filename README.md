@@ -1,4 +1,4 @@
-# ME450 Embedded Systems Homework 2
+# ME450 Embedded Systems Homework 3
 Authors: Karissa Barbu, Gina Jiang, Marika Ragnartz, Jeremiah Richard
 
 Motion contains a library to simplify planning with the /move_group node, and runs a pick and 
