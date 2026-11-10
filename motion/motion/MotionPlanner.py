@@ -25,6 +25,8 @@ class MotionPlanner():
     def execute_plan(self, plan):
         goal = ExecuteTrajectory.Goal()
         goal.trajectory = plan.solution # trajectory
+        goal.request.max_velocity_scaling_factor = 0.1
+        goal.request.max_acceleration_scaling_factor = 0.1
         return self.node._cli_traj.send_goal_async(goal)
 
     def plan_cartesian(self, waypoints, start_config: JointState, execute_later: bool):
@@ -58,6 +60,8 @@ class MotionPlanner():
     def plan_joints(self, start_joint: JointState, goal_joint: JointState, execute_later: bool):
         goal = MoveGroup.Goal()
         goal.request.group_name = "fer_arm"
+        goal.request.max_velocity_scaling_factor = 0.1
+        goal.request.max_acceleration_scaling_factor = 0.1
         # TODO: CITATION
         goal.request.start_state.is_diff = True
         if start_joint is not None:
@@ -83,6 +87,8 @@ class MotionPlanner():
         goal = MoveGroup.Goal()
         goal.request.group_name = "fer_arm"
         goal.request.start_state.is_diff = True
+        goal.request.max_velocity_scaling_factor = 0.1
+        goal.request.max_acceleration_scaling_factor = 0.1
         if start_config is not None:
             goal.request.start_state.joint_state = start_config
 
@@ -130,6 +136,8 @@ class MotionPlanner():
         goal = MoveGroup.Goal()
         goal.request.group_name = "fer_arm"
         goal.request.start_state.is_diff = True
+        goal.request.max_velocity_scaling_factor = 0.1
+        goal.request.max_acceleration_scaling_factor = 0.1
         if start_config is not None:
             goal.request.start_state.joint_state = start_config
 
