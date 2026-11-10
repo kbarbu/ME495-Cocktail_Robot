@@ -29,7 +29,7 @@ class MotionPlanner():
 
     def plan_cartesian(self, waypoints, start_config: JointState, execute_later: bool):
         self.cartreq = GetCartesianPath.Request()
-        self.cartreq.frame_id = "base"
+        self.cartreq.header.frame_id = "base"
         self.cartreq.group_name = "fer_arm"
         self.cartreq.link_name = "fer_hand_tcp"
         self.cartreq.waypoints = waypoints # list
