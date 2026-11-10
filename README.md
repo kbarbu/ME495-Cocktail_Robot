@@ -14,5 +14,6 @@ over a barrier, and dropping the block on the other side of the barrier.
 6. Here is a video of the Franka demo:
 
 
-Uploading IMG_3994.mov…
+https://github.com/user-attachments/assets/349ffc48-1515-419e-93e4-1f3214277b1c
+
 
