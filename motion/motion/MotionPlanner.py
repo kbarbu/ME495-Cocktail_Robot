@@ -89,11 +89,7 @@ class MotionPlanner():
                                                                             primitive_poses=[goal_pose]),
                 weight=1.0
             )
-<<<<<<< HEAD
-            pc.header.frame_id = "base"
-=======
             pc.header.frame_id = goal_config.header.frame_id
->>>>>>> 3590333 (Fixed planning constraints and reference frames)
             constraint.position_constraints.append(pc)
         
         # orientation is not specified
@@ -108,11 +104,7 @@ class MotionPlanner():
                 absolute_z_axis_tolerance=0.01,
                 weight=1.0
             )
-<<<<<<< HEAD
-            oc.header.frame_id = "base"
-=======
             oc.header.frame_id = goal_config.header.frame_id
->>>>>>> 3590333 (Fixed planning constraints and reference frames)
             constraint.orientation_constraints.append(oc)
 
         goal.request.goal_constraints.append(constraint)

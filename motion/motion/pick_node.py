@@ -1,4 +1,4 @@
-"""Coordinate a pick-and-place task using the Franka robot.
+"""Coordinate the pick-and-place task in Franka MOCK DEMO ONLY.
 
 ROS Interfaces:
     Services:
@@ -25,9 +25,9 @@ from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 
 from std_srvs.srv import Trigger
-from geometry_msgs.msg import PoseStamped
+from geometry_msgs.msg import PoseStamped, Pose
 from action_msgs.msg import GoalStatus
-from moveit_msgs.msg import MoveItErrorCodes
+from moveit_msgs.msg import (MoveItErrorCodes, PlanningSceneComponents)
 from control_msgs.action import GripperCommand
 
 from motion.MotionPlanner import MotionPlanner
@@ -35,12 +35,17 @@ from motion.RobotState import RobotState
 
 from copy import deepcopy
 from moveit_msgs.srv import GetCartesianPath
-from moveit_msgs.action import ExecuteTrajectory
+from moveit_msgs.action import ExecuteTrajectory, MoveGroup
 
 from moveit_msgs.msg import AttachedCollisionObject, CollisionObject, PlanningScene
-from moveit_msgs.srv import ApplyPlanningScene
+from moveit_msgs.srv import ApplyPlanningScene, GetPlanningScene
 from shape_msgs.msg import SolidPrimitive
-from geometry_msgs.msg import Pose
+from moveit_msgs.msg import (BoundingVolume, Constraints, PositionConstraint, OrientationConstraint)
+from tf2_ros import Buffer, TransformListener
+from rclpy.time import Time
+import math
+import time
+import asyncio
 
 
 class PickNode(Node):
@@ -63,7 +68,7 @@ class PickNode(Node):
         # Configure the gripper action client.
         self.declare_parameter("gripper_action", "/fer_gripper/gripper_action")
         self.declare_parameter("open_width", 0.06)  # TODO: Verify required gripper width.
-        self.declare_parameter("closed_width", 0.02)  # TODO: Adjust for the actual object.
+        self.declare_parameter("closed_width", 0.04)  # TODO: Adjust for the actual object.
 
         self.gripper_action_name = self.get_parameter("gripper_action").value
         self.open_width = self.get_parameter("open_width").value
@@ -71,8 +76,8 @@ class PickNode(Node):
         self.franka_hand_controller = ActionClient(self, GripperCommand, self.gripper_action_name)
 
         # Configure vertical movement.
-        self.declare_parameter("lower_distance", 0.10)
-        self.declare_parameter("lift_distance", 0.03)  # TODO: Verify lift height.
+        self.declare_parameter("lower_distance", 0.33)
+        self.declare_parameter("lift_distance", 0.06)  # TODO: Verify lift height.
         self.declare_parameter("end_effector_link", "fer_hand_tcp")
 
         self.lower_distance = self.get_parameter("lower_distance").value
@@ -86,23 +91,110 @@ class PickNode(Node):
         # Configure the object for attachment.
         self.declare_parameter("object_id", "pick_object")
         self.declare_parameter("object_size", [0.04, 0.04, 0.08])  # TODO: Actual [x, y, z] dimensions.
-        self.declare_parameter("object_offset", [0.0, 0.0, 0.0])  # TODO: Object center relative to attachment link.
         self.declare_parameter("object_touch_links", ["fer_hand", "fer_leftfinger", "fer_rightfinger"])  # TODO: Verify link names.
 
         self.object_id = self.get_parameter("object_id").value
         self.object_size = self.get_parameter("object_size").value
-        self.object_offset = self.get_parameter("object_offset").value
-        self.object_touch_links = self.get_parameter("object_touch_links").value
+        self.object_touch_links = self.get_parameter("object_touch_links").value + [self.end_effector_link]
 
         self.planning_scene_client = self.create_client(ApplyPlanningScene, "/apply_planning_scene")
+        self.scene_read_client = self.create_client(GetPlanningScene, "/get_planning_scene")
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self)
+        self.move_group_client = ActionClient(self, MoveGroup, "/move_action")
+
+        # Scene geometry is specified in the launch configuration, in base-frame meters.
+        self.declare_parameter("table_position", [0.45, 0.0, -0.05])
+        self.declare_parameter("table_size", [0.60, 0.65, 0.10])
+        self.declare_parameter("obstacle_position", [0.30, 0.0, 0.14])
+        self.declare_parameter("obstacle_size", [0.05, 0.07, 0.28])
+        self.declare_parameter("object_position", [0.45, 0.20, 0.04])
+        self.declare_parameter("approach_position", [0.45, 0.20, 0.42])
+        self.declare_parameter("approach_orientation", [1.0, 0.0, 0.0, 0.0])
+        self.declare_parameter("enable_motion", False)
+        self.enable_motion = self.get_parameter("enable_motion").value
+        self.scene_callback_group = MutuallyExclusiveCallbackGroup()
+        self.scene_service = self.create_service(
+            Trigger, "setup_pick_scene", self.setup_scene_callback,
+            callback_group=self.scene_callback_group
+        )
 
         # Configure the destination on the opposite side of the obstacle.
-        self.declare_parameter("place_position", [0.0, 0.0, 0.0])  # TODO: Actual [x, y, z] coordinates.
-        self.declare_parameter("place_position_configured", False)
+        self.declare_parameter("place_position", [0.45, -0.20, 0.42])  # TODO: Actual [x, y, z] coordinates.
+        self.declare_parameter("place_position_configured", True)
 
         self.place_position = self.get_parameter("place_position").value
         self.place_position_configured = self.get_parameter("place_position_configured").value
 
+    # BEGIN_CITATION [1j]
+    def make_scene_box(self, name, position, size, operation=CollisionObject.ADD):
+        """Create a collision box expressed in the robot base frame."""
+        collision_object = CollisionObject()
+        collision_object.id = name
+        collision_object.header.frame_id = "base"
+        collision_object.operation = operation
+        if operation == CollisionObject.ADD:
+            primitive = SolidPrimitive()
+            primitive.type = SolidPrimitive.BOX
+            primitive.dimensions = list(size)
+            pose = Pose()
+            pose.position.x, pose.position.y, pose.position.z = position
+            pose.orientation.w = 1.0
+            collision_object.primitives = [primitive]
+            collision_object.primitive_poses = [pose]
+        return collision_object
+
+    async def apply_scene(self, scene):
+        """Apply a scene diff and report whether MoveIt accepted it."""
+        if not self.planning_scene_client.service_is_ready():
+            self.get_logger().error("MoveIt planning scene service is unavailable.")
+            return False
+        request = ApplyPlanningScene.Request()
+        request.scene = scene
+        result = await self.planning_scene_client.call_async(request)
+        return result is not None and result.success
+
+    async def setup_scene(self):
+        """Install the table, obstacle, and initial movable object in MoveIt."""
+        scene = PlanningScene()
+        scene.is_diff = True
+        for name, prefix in [
+            ("pick_table", "table"),
+            ("pick_obstacle", "obstacle"),
+            (self.object_id, "object"),
+        ]:
+            position = self.get_parameter(prefix + "_position").value
+            size = (self.object_size if prefix == "object"
+                    else self.get_parameter(prefix + "_size").value)
+            if len(position) != 3 or len(size) != 3 or any(x <= 0 for x in size):
+                self.get_logger().error("Invalid dimensions or position for " + name)
+                return False
+            scene.world.collision_objects.append(
+                self.make_scene_box(name, position, size)
+            )
+        success = await self.apply_scene(scene)
+        if success:
+            self.get_logger().info("Configured table, obstacle, and pickup object.")
+        return success
+
+    async def setup_scene_callback(self, request, response):
+        """Configure the scene without commanding any robot motion."""
+        response.success = await self.setup_scene()
+        response.message = ("Scene configured" if response.success
+                            else "Scene configuration failed")
+        return response
+
+    async def remove_world_pick_object(self):
+        """Remove the object before fingers enter its occupied volume."""
+        scene = PlanningScene()
+        scene.is_diff = True
+        scene.world.collision_objects.append(
+            self.make_scene_box(self.object_id, [0, 0, 0], [1, 1, 1],
+                                CollisionObject.REMOVE)
+        )
+        return await self.apply_scene(scene)
+
+    # END_CITATION
     async def open_gripper(self):
         """Open the gripper and check whether the command succeeds.
 
@@ -167,319 +259,257 @@ class PickNode(Node):
             self.get_logger().error("Gripper failed to close.")
             return False
 
-    # BEGIN_CITATION [1j]
-    async def move_vertical(self, approach_pose, lifting = False):
-        """Move the gripper vertically downward or upward.
+    async def tcp_pose(self):
+        """Read the actual end-effector transform; never assume a commanded pose was reached."""
+        for _ in range(30):
+            try:
+                tr = self.tf_buffer.lookup_transform("base", self.end_effector_link, Time())
+                return tr.transform
+            except Exception:
+                await asyncio.sleep(0.1)
+        raise RuntimeError("Cannot read base -> TCP transform")
 
-        Args:
-            approach_pose (PoseStamped): Original pose above object.
-            lifting (bool): True to lift, False to lower.
+    async def object_counts(self):
+        """Return the current world and attached pick_object entries from MoveIt."""
+        if not self.scene_read_client.service_is_ready():
+            raise RuntimeError("/get_planning_scene unavailable")
+        req = GetPlanningScene.Request()
+        req.components.components = (PlanningSceneComponents.WORLD_OBJECT_GEOMETRY |
+                                     PlanningSceneComponents.ROBOT_STATE_ATTACHED_OBJECTS)
+        scene = (await self.scene_read_client.call_async(req)).scene
+        world = [x for x in scene.world.collision_objects if x.id == self.object_id]
+        attached = [x for x in scene.robot_state.attached_collision_objects
+                    if x.object.id == self.object_id]
+        return world, attached
 
-        Returns:
-            bool: True if the movement completes successfully.
-        """
-        # Calculate the target position for lowering or lifting.
-        target_pose = deepcopy(approach_pose.pose)
+    async def require_scene(self, expected_world, expected_attached):
+        world, attached = await self.object_counts()
+        if len(world) != expected_world or len(attached) != expected_attached:
+            raise RuntimeError("Object state unexpected: world=%s attached=%s" %
+                               (len(world), len(attached)))
+        if attached and attached[0].link_name != self.end_effector_link:
+            raise RuntimeError("Object attached to unexpected link")
+        return world, attached
 
-        if lifting:
-            target_pose.position.z = approach_pose.pose.position.z - self.lower_distance + self.lift_distance
-        else:
-            target_pose.position.z = approach_pose.pose.position.z - self.lower_distance
-
-        # Check that the required MoveIt interfaces are available.
+    async def execute_cartesian_z(self, target_z, require_attached=None):
+        """Move vertically from measured TCP pose with collision checking."""
+        if require_attached is not None:
+            await self.require_scene(0 if require_attached else 1,
+                                     1 if require_attached else 0)
+        tr = await self.tcp_pose()
+        p = tr.translation
+        q = tr.rotation
+        if abs(q.x) < 0.97 or abs(q.w) > 0.15:
+            raise RuntimeError("Refusing vertical move: gripper not downward")
         if not self.cartesian_client.service_is_ready() or not self.trajectory_client.server_is_ready():
-            self.get_logger().error("Cartesian planning or execution is unavailable.")
-            return False
-
-        current_joints = self.robot_state.get_joint_config()
-
-        if current_joints is None:
-            self.get_logger().error("Current joint configuration is unavailable.")
-            return False
-
-        # Request a straight downward path from the current robot state.
-        request = GetCartesianPath.Request()
-        request.header.frame_id = approach_pose.header.frame_id
-        request.group_name = "fer_arm"
-        request.link_name = self.end_effector_link
-        request.start_state.joint_state = current_joints
-        request.waypoints = [target_pose]
-        request.max_step = 0.01
-        request.jump_threshold = 0.0
-        request.avoid_collisions = True
-
-        result = await self.cartesian_client.call_async(request)
-
-        # Reject incomplete, unsuccessful, or collision-blocked paths.
-        if result.error_code.val != MoveItErrorCodes.SUCCESS or result.fraction < 0.999:
-            self.get_logger().error("Could not plan the complete vertical path.")
-            return False
-
-        # Send the completed path for execution.
+            raise RuntimeError("Cartesian planning/execution unavailable")
+        joints = self.robot_state.get_joint_config()
+        if joints is None:
+            raise RuntimeError("No joint states")
+        waypoint = Pose()
+        waypoint.position.x, waypoint.position.y, waypoint.position.z = p.x, p.y, target_z
+        waypoint.orientation = q
+        req = GetCartesianPath.Request()
+        req.header.frame_id = "base"
+        req.group_name = "fer_arm"
+        req.link_name = self.end_effector_link
+        req.start_state.joint_state = joints
+        req.waypoints = [waypoint]
+        req.max_step = 0.01
+        req.jump_threshold = 0.0
+        req.avoid_collisions = True
+        if hasattr(req, "max_velocity_scaling_factor"):
+            req.max_velocity_scaling_factor = 0.10
+        if hasattr(req, "max_acceleration_scaling_factor"):
+            req.max_acceleration_scaling_factor = 0.10
+        result = await self.cartesian_client.call_async(req)
+        if (result is None or result.error_code.val != MoveItErrorCodes.SUCCESS
+                or result.fraction < 0.999
+                or len(result.solution.joint_trajectory.points) < 2):
+            raise RuntimeError("Incomplete Cartesian path to z=%.3f" % target_z)
         goal = ExecuteTrajectory.Goal()
         goal.trajectory = result.solution
+        handle = await self.trajectory_client.send_goal_async(goal)
+        if not handle.accepted:
+            raise RuntimeError("Cartesian trajectory rejected")
+        outcome = await handle.get_result_async()
+        if (outcome.status != GoalStatus.STATUS_SUCCEEDED or
+                outcome.result.error_code.val != MoveItErrorCodes.SUCCESS):
+            raise RuntimeError("Cartesian execution failed")
+        final = await self.tcp_pose()
+        if abs(final.translation.z - target_z) > 0.025:
+            raise RuntimeError("Cartesian execution reported success but TCP z differs")
+        self.get_logger().info("Verified Cartesian TCP z=%.3f" % final.translation.z)
 
-        movement_request = await self.trajectory_client.send_goal_async(goal)
-
-        if not movement_request.accepted:
-            self.get_logger().error("Vertical movement was rejected.")
-            return False
-
-        # Wait until execution finishes.
-        movement_result = await movement_request.get_result_async()
-
-        if movement_result.status == GoalStatus.STATUS_SUCCEEDED and movement_result.result.error_code.val == MoveItErrorCodes.SUCCESS:
-            self.get_logger().info("Vertical movement completed successfully.")
-            return True
-        else:
-            self.get_logger().error("Vertical movement failed.")
-            return False
+    async def move_group_target(self, target, keep_downward):
+        """Collision-aware MoveGroup step, with explicit valid orientation quaternion."""
+        if not self.move_group_client.server_is_ready():
+            raise RuntimeError("/move_action unavailable")
+        goal = MoveGroup.Goal()
+        goal.request.group_name = "fer_arm"
+        goal.request.start_state.is_diff = True
+        goal.request.allowed_planning_time = 15.0
+        goal.request.num_planning_attempts = 5
+        goal.request.max_velocity_scaling_factor = 0.10
+        goal.request.max_acceleration_scaling_factor = 0.10
+        goal.planning_options.plan_only = False
+        goal.planning_options.replan = False
+        sphere = SolidPrimitive()
+        sphere.type = SolidPrimitive.SPHERE
+        sphere.dimensions = [0.01]
+        region_pose = Pose()
+        region_pose.position.x, region_pose.position.y, region_pose.position.z = target
+        region_pose.orientation.w = 1.0
+        pc = PositionConstraint()
+        pc.header.frame_id = "base"
+        pc.link_name = self.end_effector_link
+        pc.constraint_region = BoundingVolume(primitives=[sphere], primitive_poses=[region_pose])
+        pc.weight = 1.0
+        c = Constraints(position_constraints=[pc])
+        if keep_downward:
+            oc = OrientationConstraint()
+            oc.header.frame_id = "base"
+            oc.link_name = self.end_effector_link
+            oc.orientation.x = 1.0
+            oc.orientation.y = 0.0
+            oc.orientation.z = 0.0
+            oc.orientation.w = 0.0  # Important: quaternion w defaults to 1.0 otherwise!
+            oc.absolute_x_axis_tolerance = 0.03
+            oc.absolute_y_axis_tolerance = 0.03
+            oc.absolute_z_axis_tolerance = 0.03
+            oc.weight = 1.0
+            c.orientation_constraints.append(oc)
+        goal.request.goal_constraints = [c]
+        handle = await self.move_group_client.send_goal_async(goal)
+        if not handle.accepted:
+            raise RuntimeError("MoveGroup goal rejected")
+        outcome = await handle.get_result_async()
+        if (outcome.status != GoalStatus.STATUS_SUCCEEDED or
+                outcome.result.error_code.val != MoveItErrorCodes.SUCCESS):
+            raise RuntimeError("MoveGroup failed at %r" % (target,))
+        pose = await self.tcp_pose()
+        error = math.sqrt((pose.translation.x - target[0])**2 +
+                          (pose.translation.y - target[1])**2 +
+                          (pose.translation.z - target[2])**2)
+        if error > 0.035:
+            raise RuntimeError("MoveGroup reported success but TCP missed target: %.3fm" % error)
+        if keep_downward and (abs(pose.rotation.x) < 0.97 or abs(pose.rotation.w) > 0.15):
+            raise RuntimeError("MoveGroup reported success but orientation not downward")
+        self.get_logger().info("Verified TCP at (%.3f, %.3f, %.3f)" %
+                               (pose.translation.x, pose.translation.y, pose.translation.z))
 
     async def attach_object(self):
-        """Attach a box representing the grasped object to the robot.
-
-        Returns:
-            bool: True if MoveIt accepts the planning scene update.
-        """
-        # Make sure the planning scene service is available.
-        if not self.planning_scene_client.service_is_ready():
-            self.get_logger().error("Planning scene service unavailable.")
-            return False
-
-        # Create a rectangular collision object using scene parameters.
-        box = SolidPrimitive()
-        box.type = SolidPrimitive.BOX
-        box.dimensions = list(self.object_size)
-
-        # Locate the box relative to the robot's attachment link.
-        box_pose = Pose()
-        box_pose.position.x = self.object_offset[0]
-        box_pose.position.y = self.object_offset[1]
-        box_pose.position.z = self.object_offset[2]
-        box_pose.orientation.w = 1.0
-
-        collision_object = CollisionObject()
-        collision_object.id = self.object_id
-        collision_object.header.frame_id = self.end_effector_link
-        collision_object.primitives = [box]
-        collision_object.primitive_poses = [box_pose]
-        collision_object.operation = CollisionObject.ADD
-
-        # Attach the collision object to the end-effector.
-        attached_object = AttachedCollisionObject()
-        attached_object.link_name = self.end_effector_link
-        attached_object.object = collision_object
-        attached_object.touch_links = list(self.object_touch_links)
-
-        # Send only the changes to the existing planning scene.
+        """Move existing world object to TCP attachment, preserving its exact pose."""
+        await self.require_scene(1, 0)
+        pose = await self.tcp_pose()
+        if not (0.40 < pose.translation.x < 0.50 and
+                0.15 < pose.translation.y < 0.25 and
+                0.075 < pose.translation.z < 0.11):
+            raise RuntimeError("Not at expected grasp pose: refusing attachment")
+        ao = AttachedCollisionObject()
+        ao.link_name = self.end_effector_link
+        ao.object.id = self.object_id
+        ao.object.operation = CollisionObject.ADD
+        ao.touch_links = list(set(self.object_touch_links + [self.end_effector_link]))
         scene = PlanningScene()
         scene.is_diff = True
         scene.robot_state.is_diff = True
-        scene.robot_state.attached_collision_objects = [attached_object]
-
-        request = ApplyPlanningScene.Request()
-        request.scene = scene
-
-        result = await self.planning_scene_client.call_async(request)
-
-        if result is not None and result.success:
-            self.get_logger().info("Object attached to the end-effector.")
-            return True
-        else:
-            self.get_logger().error("Failed to attach object to the planning scene.")
-            return False
+        scene.robot_state.attached_collision_objects.append(ao)
+        accepted = await self.apply_scene(scene)
+        # Verify actual scene rather than trusting ApplyPlanningScene alone.
+        await self.require_scene(0, 1)
+        if not accepted:
+            self.get_logger().warning("Scene update response false, but attachment verified")
 
     async def detach_object(self):
-        """Remove the attached object from the robot's planning scene.
-
-        Returns:
-            bool: True if MoveIt accepts the detach request.
-        """
-        # Check that the planning scene service is available.
-        if not self.planning_scene_client.service_is_ready():
-            self.get_logger().error("Planning scene service unavailable.")
-            return False
-
-        # Identify the object to remove from the end-effector.
-        attached_object = AttachedCollisionObject()
-        attached_object.link_name = self.end_effector_link
-        attached_object.object.id = self.object_id
-        attached_object.object.operation = CollisionObject.REMOVE
-
-        # Send the attachment removal as a planning scene update.
+        """Detach at current placement; MoveIt transfers object to world at actual pose."""
+        await self.require_scene(0, 1)
+        tr = await self.tcp_pose()
+        if not (0.39 < tr.translation.x < 0.50 and
+                -0.26 < tr.translation.y < -0.14 and
+                0.08 < tr.translation.z < 0.13):
+            raise RuntimeError("Refusing detach: TCP not at placement height")
+        if abs(tr.rotation.x) < 0.97 or abs(tr.rotation.w) > 0.15:
+            raise RuntimeError("Refusing detach: TCP not downward")
+        ao = AttachedCollisionObject()
+        ao.link_name = self.end_effector_link
+        ao.object.id = self.object_id
+        ao.object.operation = CollisionObject.REMOVE
         scene = PlanningScene()
         scene.is_diff = True
         scene.robot_state.is_diff = True
-        scene.robot_state.attached_collision_objects = [attached_object]
-
-        request = ApplyPlanningScene.Request()
-        request.scene = scene
-
-        result = await self.planning_scene_client.call_async(request)
-
-        if result is not None and result.success:
-            self.get_logger().info("Object detached from the end-effector.")
-            return True
-        else:
-            self.get_logger().error("Failed to detach the object.")
-            return False
-
-
-    async def move_to_place(self, approach_pose):
-        """Move the attached object to the other side of the obstacle.
-
-        Args:
-            approach_pose (PoseStamped): Original approach pose above the object.
-
-        Returns:
-            bool: True if the robot completes the requested movement.
-        """
-        # Do not move until the destination coordinates are verified.
-        if not self.place_position_configured:
-            self.get_logger().error("Destination coordinates have not been configured.")
-            return False
-
-        # Create the destination pose with the same gripper orientation.
-        place_pose = deepcopy(approach_pose)
-        place_pose.pose.position.x = self.place_position[0]
-        place_pose.pose.position.y = self.place_position[1]
-        place_pose.pose.position.z = self.place_position[2]
-
-        # Read the robot's current joint configuration.
-        current_joints = self.robot_state.get_joint_config()
-
-        if current_joints is None:
-            self.get_logger().error("Current joint configuration is unavailable.")
-            return False
-
-        # Request a collision-aware movement to the destination.
-        plan_future = self.planner.plan_pose(current_joints, place_pose, execute_later=False)
-        movement_request = await plan_future
-
-        if not movement_request.accepted:
-            self.get_logger().error("Destination movement request rejected.")
-            return False
-
-        # Wait for the movement to finish.
-        result = await movement_request.get_result_async()
-
-        if result.status == GoalStatus.STATUS_SUCCEEDED and result.result.error_code.val == MoveItErrorCodes.SUCCESS:
-            self.get_logger().info("Object moved to the destination successfully.")
-            return True
-        else:
-            self.get_logger().error("Failed to move object to the destination.")
-            return False
+        scene.robot_state.attached_collision_objects.append(ao)
+        await self.apply_scene(scene)
+        world, _ = await self.require_scene(1, 0)
+        p = world[0].pose.position
+        if not (0.39 < p.x < 0.51 and -0.26 < p.y < -0.14 and
+                0.01 <= p.z <= 0.09):
+            raise RuntimeError("Released world object at unexpected pose")
+        self.get_logger().info("Released world object at %.3f %.3f %.3f" %
+                               (p.x, p.y, p.z))
 
     async def pick_callback(self, request, response):
-        """Handle a request to perform the pick-and-place task.
-
-        Args:
-            request (Trigger.Request): Incoming request to start the task.
-            response (Trigger.Response): Response to populate with the result.
-
-        Returns:
-            Trigger.Response: Indicates whether the requested operations succeeded.
-        """
-        goal_pose = PoseStamped()
-        goal_pose.header.frame_id = "base"
-
-        # TODO: Replace example coordinates with the actual scene values.
-        goal_pose.pose.position.x = 0.4
-        goal_pose.pose.position.y = 0.2
-        goal_pose.pose.position.z = 0.25
-
-        # TODO: Verify the correct downward-facing gripper orientation.
-        goal_pose.pose.orientation.x = 0.0
-        goal_pose.pose.orientation.y = 0.0
-        goal_pose.pose.orientation.z = 0.0
-        goal_pose.pose.orientation.w = 1.0
-
-        # Get the robot's current joint positions.
-        current_joints = self.robot_state.get_joint_config()
-
-        # Bullet Point 1: Request the movement.
-        plan_future = self.planner.plan_pose(current_joints, goal_pose, execute_later=False)
-        movement_request = await plan_future
-
-        if not movement_request.accepted:
+        """Run verified mock-demo sequence; abort safely on any failed stage."""
+        if not self.enable_motion:
             response.success = False
-            response.message = "Movement request rejected."
+            response.message = "Motion disabled (default). Set enable_motion:=true in MOCK DEMO ONLY."
             return response
-
-        # Wait for the arm movement to finish.
-        result = await movement_request.get_result_async()
-
-        if result.status != GoalStatus.STATUS_SUCCEEDED or result.result.error_code.val != MoveItErrorCodes.SUCCESS:
+        if not self.place_position_configured:
             response.success = False
-            response.message = "Arm movement failed."
+            response.message = "Destination not configured"
             return response
-
-        # Bullet Point 2: Open the gripper.
-        gripper_opened = await self.open_gripper()
-
-        if not gripper_opened:
+        stage = "initializing"
+        try:
+            # Refuse to overwrite a previously placed/attached object.
+            await self.require_scene(1, 0)  # The object must already exist from /setup_pick_scene.
+            pose = await self.tcp_pose()
+            if pose.translation.z < 0.30:
+                raise RuntimeError("Start robot at safe elevated/home pose; reset mock demo first")
+            approach = list(self.get_parameter("approach_position").value)
+            place = list(self.place_position)
+            if len(approach) != 3 or len(place) != 3:
+                raise RuntimeError("Invalid approach/place coordinates")
+            if not (0.39 < place[0] < 0.52 and -0.26 < place[1] < -0.14
+                    and 0.38 < place[2] < 0.48):
+                raise RuntimeError("Placement target outside verified mock-demo region")
+            stage = "approach"
+            await self.move_group_target(approach, keep_downward=True)
+            stage = "open gripper"
+            if not await self.open_gripper():
+                raise RuntimeError("Gripper opening failed")
+            # The world object remains in scene. Collision-check approach to grasp.
+            stage = "descent to grasp"
+            await self.execute_cartesian_z(0.09, require_attached=False)
+            stage = "close gripper"
+            if not await self.close_gripper():
+                raise RuntimeError("Gripper closing failed")
+            stage = "attach object"
+            await self.attach_object()
+            stage = "initial lift"
+            await self.execute_cartesian_z(0.15, require_attached=True)
+            stage = "raise clear of obstacle"
+            await self.move_group_target([approach[0], approach[1], 0.42], keep_downward=False)
+            stage = "transport"
+            await self.move_group_target(place, keep_downward=False)
+            stage = "restore downward orientation"
+            # At current measured position to avoid unnecessary horizontal motion.
+            measured = await self.tcp_pose()
+            await self.move_group_target([measured.translation.x,
+                                          measured.translation.y,
+                                          measured.translation.z], keep_downward=True)
+            stage = "placement descent"
+            await self.execute_cartesian_z(0.10, require_attached=True)
+            stage = "detach at actual placement"
+            await self.detach_object()
+            stage = "open gripper to release"
+            if not await self.open_gripper():
+                raise RuntimeError("Gripper release failed")
+            response.success = True
+            response.message = "Mock-demo pick-and-place completed; object is in world scene."
+        except Exception as exc:
+            self.get_logger().error("Pick aborted at %s: %s" % (stage, exc))
             response.success = False
-            response.message = "Gripper opening failed."
-            return response
-
-        # Bullet Point 3: Lower the gripper toward the object.
-        gripper_lowered = await self.move_vertical(goal_pose, lifting=False)
-
-        if not gripper_lowered:
-            response.success = False
-            response.message = "Failed to lower the gripper."
-            return response
-
-        # Bullet Point 4: Close the gripper around the object.
-        gripper_closed = await self.close_gripper()
-
-        if not gripper_closed:
-            response.success = False
-            response.message = "Failed to close the gripper."
-            return response
-
-        # Bullet Point 5: Lift the object slightly off the table.
-        object_lifted = await self.move_vertical(goal_pose, lifting=True)
-
-        if not object_lifted:
-            response.success = False
-            response.message = "Failed to lift the object."
-            return response
-
-        # Bullet Point 6: Attach the object to the end-effector.
-        object_attached = await self.attach_object()
-
-        if not object_attached:
-            response.success = False
-            response.message = "Failed to attach the object."
-            return response
-
-        # Bullet Point 7: Move the object to the other side of the obstacle.
-        object_moved = await self.move_to_place(goal_pose)
-
-        if not object_moved:
-            response.success = False
-            response.message = "Failed to move the object to the destination."
-            return response
-
-        # Bullet Point 8: Release the object and detach it.
-        gripper_opened = await self.open_gripper()
-
-        if not gripper_opened:
-            response.success = False
-            response.message = "Failed to release the object."
-            return response
-
-        object_detached = await self.detach_object()
-
-        if not object_detached:
-            response.success = False
-            response.message = "Failed to detach the object."
-            return response
-
-        # All pick-and-place steps have completed.
-        response.success = True
-        response.message = "Pick-and-place task completed successfully."
+            response.message = "Stopped at %s: %s" % (stage, exc)
         return response
 
 

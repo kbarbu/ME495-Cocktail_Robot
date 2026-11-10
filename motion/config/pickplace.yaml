@@ -1,0 +1,18 @@
+# SIMULATION/MOCK HARDWARE ONLY. Confirm scene and reset robot before execution.
+# Existing group scenario (meters, base frame); locally validated in separate steps.
+pick_node:
+  ros__parameters:
+    table_position: [0.45, 0.0, -0.05]
+    table_size: [0.60, 0.65, 0.10]
+    obstacle_position: [0.30, 0.0, 0.14]
+    obstacle_size: [0.05, 0.07, 0.28]
+    object_position: [0.45, 0.20, 0.04]
+    object_size: [0.04, 0.04, 0.08]
+    approach_position: [0.45, 0.20, 0.42]
+    approach_orientation: [1.0, 0.0, 0.0, 0.0]
+    lower_distance: 0.33
+    lift_distance: 0.06
+    place_position: [0.45, -0.20, 0.42]
+    place_position_configured: true
+    open_width: 0.06
+    closed_width: 0.04

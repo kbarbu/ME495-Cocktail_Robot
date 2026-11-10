@@ -14,9 +14,15 @@
     <node pkg="rviz2" exec="rviz2" name="rviz2"
           output="screen" unless="$(var demo)" />
 
+    <!-- Do not enable motion until the example geometry is checked in RViz. -->
+    <arg name="enable_motion" default="false" />
+
     <!-- Start the pick-and-place node. -->
     <node pkg="motion" exec="pick_node" name="pick_node"
-          output="screen" />
+          output="screen">
+        <param from="$(find-pkg-share motion)/config/pickplace.yaml" />
+        <param name="enable_motion" type="bool" value="$(var enable_motion)" />
+    </node>
 
     <!-- END_CITATION -->
 </launch>
