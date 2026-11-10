@@ -1,40 +1,66 @@
-from rclpy.node import Node
-from rclpy.action import ActionClient
-from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
-from sensor_msgs.msg import JointState
-
 from geometry_msgs.msg import Pose, PoseStamped, Quaternion
+
+from moveit_msgs.action import ExecuteTrajectory, MoveGroup
+
+from moveit_msgs.msg import BoundingVolume, Constraints, JointConstraint
+
+from moveit_msgs.msg import OrientationConstraint, PositionConstraint
+
+from moveit_msgs.srv import GetCartesianPath
+
+from rclpy.action import ActionClient
+
+from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
+
+from rclpy.node import Node
+
+from sensor_msgs.msg import JointState
 
 from shape_msgs.msg import SolidPrimitive
 
-from moveit_msgs.msg import Constraints, PositionConstraint, JointConstraint, OrientationConstraint,BoundingVolume
-from moveit_msgs.action import MoveGroup, ExecuteTrajectory
-from moveit_msgs.srv import GetCartesianPath
-
 
 class MotionPlanner():
+    """Plan and execute paths using MoveGroup actions and messages."""
+
     def __init__(self, node: Node):
+        """Initialize class with a ROS node and set up clients."""
         self.node = node
 
         self._cbgroup = MutuallyExclusiveCallbackGroup()
 
-        self.node._client = ActionClient(node, MoveGroup, "move_action")
-        self.node._cli_traj = ActionClient(node, ExecuteTrajectory, "execute_trajectory")
-        self.cart = self.node.create_client(GetCartesianPath, "/compute_cartesian_path")
+        self._client = ActionClient(node, MoveGroup, 'move_action')
+        self._cli_traj = ActionClient(node, ExecuteTrajectory, 'execute_trajectory')
+        self.cart = self.node.create_client(GetCartesianPath, '/compute_cartesian_path')
 
     def execute_plan(self, plan):
+        """
+        Send the robot to the target pose.
+
+        Args: plan: A future object, the planned trajectory.
+
+        Returns: A future containing whether the action server accepted the goal.
+
+        """
         goal = ExecuteTrajectory.Goal()
-        goal.trajectory = plan.solution # trajectory
-        # goal.request.max_velocity_scaling_factor = 0.1
-        # goal.request.max_acceleration_scaling_factor = 0.1
-        return self.node._cli_traj.send_goal_async(goal)
+        goal.trajectory = plan.solution  # trajectory
+        return self._cli_traj.send_goal_async(goal)
 
     def plan_cartesian(self, waypoints, start_config: JointState, execute_later: bool):
+        """
+        Plan a cartesian path through waypoints.
+
+        Args: waypoints: A list of waypoints.
+            start_config: A JointState starting position.
+            execute_later: If True, only a path is created. If False, the path is executed.
+
+        Returns: A future object path if execute_later is True, no return if False.
+
+        """
         self.cartreq = GetCartesianPath.Request()
-        self.cartreq.header.frame_id = "base"
-        self.cartreq.group_name = "fer_arm"
-        self.cartreq.link_name = "fer_hand_tcp"
-        self.cartreq.waypoints = waypoints # list
+        self.cartreq.header.frame_id = 'base'
+        self.cartreq.group_name = 'fer_arm'
+        self.cartreq.link_name = 'fer_hand_tcp'
+        self.cartreq.waypoints = waypoints  # list
         self.cartreq.max_step = 0.01
         # TODO: CITATION
         self.cartreq.max_velocity_scaling_factor = 0.1
@@ -42,14 +68,14 @@ class MotionPlanner():
         self.cartreq.jump_threshold = 0.0
         self.cartreq.avoid_collisions = True
         self.cartreq.start_state.is_diff = True
-        # 
+        #
         if start_config is not None:
             self.cartreq.start_state.joint_state = start_config
-        
+
         path = self.cart.call_async(self.cartreq)
 
         if execute_later:
-            return path # future obj
+            return path  # future obj
         else:
             # TODO: cite
             def _execute_when_ready(future):
@@ -60,8 +86,18 @@ class MotionPlanner():
             #
 
     def plan_joints(self, start_joint: JointState, goal_joint: JointState, execute_later: bool):
+        """
+        Plan a path from a starting joint configuration to a goal joint configuration.
+
+        Args: start_joint: A JointState starting position.
+            goal_joint: A JointState goal position.
+            execute_later: If True, only a path is created. If False, the path is executed.
+
+        Returns: A future object that completes once the server receives the goal.
+
+        """
         goal = MoveGroup.Goal()
-        goal.request.group_name = "fer_arm"
+        goal.request.group_name = 'fer_arm'
         goal.request.max_velocity_scaling_factor = 0.1
         goal.request.max_acceleration_scaling_factor = 0.1
         # TODO: CITATION
@@ -83,11 +119,21 @@ class MotionPlanner():
         goal.request.goal_constraints.append(constraint)
         goal.planning_options.plan_only = execute_later
 
-        return self.node._client.send_goal_async(goal)
+        return self._client.send_goal_async(goal)
 
     def plan_pose(self, start_config: JointState, goal_config: PoseStamped, execute_later: bool):
+        """
+        Plan a path from a starting pose to a goal pose.
+
+        Args: start_joint: A JointState starting position.
+            goal_joint: A PoseStamped goal position.
+            execute_later: If True, only a path is created. If False, the path is executed.
+
+        Returns: A future object that completes once the server receives the goal.
+
+        """
         goal = MoveGroup.Goal()
-        goal.request.group_name = "fer_arm"
+        goal.request.group_name = 'fer_arm'
         goal.request.start_state.is_diff = True
         goal.request.max_velocity_scaling_factor = 0.1
         goal.request.max_acceleration_scaling_factor = 0.1
@@ -102,23 +148,25 @@ class MotionPlanner():
         constraint = Constraints()
 
         # position is not specified
-        if goal_config.pose.position.x == 0.0 and goal_config.pose.position.y == 0.0 and goal_config.pose.position.z == 0.0:
+        if (goal_config.pose.position.x == 0.0 and goal_config.pose.position.y == 0.0
+                and goal_config.pose.position.z == 0.0):
             goal_pose.position = goal_config.pose.position
         else:
             pc = PositionConstraint(
-                link_name="fer_hand_tcp", constraint_region=BoundingVolume(primitives=[sphere],
-                                                                            primitive_poses=[goal_pose]),
+                link_name='fer_hand_tcp',
+                constraint_region=BoundingVolume(primitives=[sphere], primitive_poses=[goal_pose]),
                 weight=1.0
             )
             pc.header.frame_id = goal_config.header.frame_id
             constraint.position_constraints.append(pc)
-        
+
         # orientation is not specified
-        if goal_config.pose.orientation.x == 0.0 and goal_config.pose.orientation.y == 0.0 and goal_config.pose.orientation.z == 0.0 and goal_config.pose.orientation.w == 0.0:
-            goal_pose.orientation = Quaternion(x=0.0, y=0.0, z=0.0, w=1.0) # identity
+        if (goal_config.pose.orientation.x == 0.0 and goal_config.pose.orientation.y == 0.0 and
+                goal_config.pose.orientation.z == 0.0 and goal_config.pose.orientation.w == 0.0):
+            goal_pose.orientation = Quaternion(x=0.0, y=0.0, z=0.0, w=1.0)  # identity
         else:
             oc = OrientationConstraint(
-                link_name="fer_hand_tcp",
+                link_name='fer_hand_tcp',
                 orientation=goal_config.pose.orientation,
                 absolute_x_axis_tolerance=0.01,
                 absolute_y_axis_tolerance=0.01,
@@ -131,12 +179,22 @@ class MotionPlanner():
         goal.request.goal_constraints.append(constraint)
         goal.planning_options.plan_only = execute_later
 
-        return self.node._client.send_goal_async(goal)
+        return self._client.send_goal_async(goal)
 
     def plan_named_config(self, start_config: JointState, named_config: str, execute_later: bool):
+        """
+        Plan a path from a starting joint configuration to a named configuration.
+
+        Args: start_joint: A JointState starting position.
+            named_config: A named goal position.
+            execute_later: If True, only a path is returned. If False, the path is executed.
+
+        Returns: A future object that completes once the server receives the goal.
+
+        """
         # named config might not work
         goal = MoveGroup.Goal()
-        goal.request.group_name = "fer_arm"
+        goal.request.group_name = 'fer_arm'
         goal.request.start_state.is_diff = True
         goal.request.max_velocity_scaling_factor = 0.1
         goal.request.max_acceleration_scaling_factor = 0.1
@@ -151,7 +209,4 @@ class MotionPlanner():
         goal.request.goal_constraints.append(constraint)
         goal.planning_options.plan_only = execute_later
 
-        return self.node._client.send_goal_async(goal)
-
-
-
+        return self._client.send_goal_async(goal)
