@@ -24,37 +24,28 @@ ROS Interfaces:
         gripper_action (control_msgs/action/GripperCommand):
             Commands the Franka gripper to open and close.
 
-
-Parameters:
-    Gripper:
+    Parameters:
         gripper_action (str): ROS action name for the gripper controller.
-        require_gripper (bool): Whether to fail if the gripper server is
-            unavailable. If false, gripper steps are skipped with a warning.
+        require_gripper (bool): Fail if the gripper server is missing
+            (set true on the real robot). When false the gripper steps are
+            skipped with a warning, so the arm motion can still be
+            demonstrated without a gripper controller.
         open_width (float): Desired gripper opening in meters.
         closed_width (float): Desired gripper closing width in meters.
-
-    Robot Motion:
-        lower_distance (float): Vertical distance to lower the gripper (m).
-        lift_distance (float): Vertical distance to lift the gripper (m).
-        end_effector_link (str): Link used for end-effector motion.
-        grasp_orientation (float[4]): Downward-facing gripper orientation
-            as a quaternion [x, y, z, w].
-
-    Object:
-        object_id (str): Collision object identifier.
+        lower_distance (float): Distance to lower the gripper in meters.
+        lift_distance (float): Distance to lift the object in meters.
+        end_effector_link (str): Robot link used for Cartesian movements.
+        grasp_orientation (float[4]): Gripper orientation [x, y, z, w]
+            (default points the gripper straight down).
+        object_id (str): Collision object name for the grasped object.
         object_position (float[3]): Object center [x, y, z] in the base frame.
-        object_size (float[3]): Object dimensions [x, y, z] in meters.
-        object_offset (float[3]): Object center offset relative to the TCP.
-        object_touch_links (str[]): Robot links allowed to touch the object.
-
-    Planning Scene:
-        table_position (float[3]): Table center [x, y, z] in the base frame.
-        table_size (float[3]): Table dimensions [x, y, z] in meters.
-        obstacle_position (float[3]): Obstacle center in the base frame.
-        obstacle_size (float[3]): Obstacle dimensions in meters.
-        place_position (float[3]): Target end-effector position [x, y, z]
-            beyond the obstacle, in the base frame.
-
+        object_size (float[3]): Object [x, y, z] dimensions in meters.
+        object_offset (float[3]): Object center relative to the TCP when grasped.
+        object_touch_links (str[]): Links allowed to touch the attached object.
+        table_position / table_size (float[3]): Table box in the base frame.
+        obstacle_position / obstacle_size (float[3]): Obstacle box.
+        place_position (float[3]): End-effector position for releasing the
+            object, on the other side of the obstacle.
 """
 
 from copy import deepcopy
@@ -448,9 +439,10 @@ class PickNode(Node):
 
         # Pose directly above the object; lowering by lower_distance puts the
         # fingertips at the object's center height.
+        grasp_height = self.object_position[2] + 0.02
         above_object = self.make_pose([self.object_position[0],
                                        self.object_position[1],
-                                       self.object_position[2] + self.lower_distance])
+                                       grasp_height + self.lower_distance])
         place_pose = self.make_pose(self.place_position)
 
         await self.check_reachable(above_object, "pose above the object")
@@ -481,8 +473,36 @@ class PickNode(Node):
             return False, "Failed to attach the object."
 
         log.info("Step 7/8: moving the object past the obstacle.")
+
+        # Raise the carried object above the wall before crossing it.
+        wall_top = self.obstacle_position[2] + self.obstacle_size[2] / 2.0
+        clearance_height = wall_top + self.object_size[2] / 2.0 + 0.10
+
+        current_pose = self.robot_state.get_ee_location()
+        if current_pose is None:
+            return False, "Could not determine the current end-effector pose."
+
+        # First move vertically above the wall.
+        lift_over_wall = clearance_height - current_pose.position.z
+        if lift_over_wall > 0.0:
+            if not await self.move_vertical(lift_over_wall):
+                return False, "Failed to lift the object above the obstacle."
+
+        # Carry the object across while maintaining wall clearance.
+        crossing_pose = self.make_pose([
+            self.place_position[0],
+            self.place_position[1],
+            clearance_height,
+        ])
+
+        if not await self.move_to_pose(crossing_pose, "pose above the destination"):
+            return False, "Failed to carry the object over the obstacle."
+
+        # Lower toward the specified placement pose.
         if not await self.move_to_pose(place_pose, "place pose"):
             return False, "Failed to move the object to the destination."
+
+        log.info("Step 8/8: releasing the object.")
 
         log.info("Step 8/8: releasing the object.")
         if not await self.open_gripper():

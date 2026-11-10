@@ -1,7 +1,9 @@
-[1j] GPT-6, OpenAI ChatGPT. Used: November 2026.
+[1j] OpenAI ChatGPT (GPT-6) and Anthropic Claude. Used: November 2026.
 
-Used for explanations, implementation guidance, and debugging of portions of `pick_node.py`, including Cartesian movements, gripper actions, collision-object handling, asynchronous ROS 2 operations, and `deepcopy()`.
+The initial implementation of `pick_node.py` was developed with assistance from OpenAI ChatGPT. A team member subsequently used Anthropic Claude to revise and extend that implementation.
 
-Also assisted with `pickplace.launch.xml`, `setup.py`, and identifying a syntax error in `MotionPlanner.py`.
+The Claude-revised code was then further modified and debugged with OpenAI ChatGPT assistance, including integration with the team's `MotionPlanner`, `PlanningScene`, and `RobotState` interfaces, Cartesian grasp-height corrections, and collision-aware obstacle-crossing movements.
 
-Initial portions of `pick_node.py` were developed independently, with subsequent sections implemented through a combination of personal work and AI assistance.
+ChatGPT also assisted with `pickplace.launch.xml`, `setup.py`, and identifying a syntax error in `MotionPlanner.py`.
+
+The integrated pick-and-place implementation completed a successful end-to-end test in the ROS 2 Franka mock simulation, with all eight steps completing and the `/pick` service returning `success=True`.

@@ -20,7 +20,7 @@
     <!-- Start the pick-and-place node. -->
     <node pkg="motion" exec="pick_node" name="pick_node"
           output="screen">
-        <param from="$(find-pkg-share motion)/config/pickplace.yaml" />
+        <!-- Pick node uses its declared default scene and motion parameters. -->
         <param name="enable_motion" type="bool" value="$(var enable_motion)" />
     </node>
 
