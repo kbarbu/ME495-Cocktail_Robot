@@ -12,3 +12,7 @@ over a barrier, and dropping the block on the other side of the barrier.
 5. Here is a video of the Rviz demo:
 
 6. Here is a video of the Franka demo:
+
+
+Uploading IMG_3994.mov…
+
