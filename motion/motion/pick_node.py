@@ -110,8 +110,8 @@ class PickNode(Node):
         # robot's side of the wall, near the hand's home position. The arm
         # therefore has to reach over the wall and carry the object back over it.
         self.declare_parameter("object_id", "pick_object")
-        self.declare_parameter("object_position", [0.65, 0.0, 0.03])
-        self.declare_parameter("object_size", [0.04, 0.04, 0.08])
+        self.declare_parameter("object_position", [0.477, 0.0, 0.0254])
+        self.declare_parameter("object_size", [0.0508, 0.0508, 0.0508])
         self.declare_parameter("object_offset", [0.0, 0.0, 0.0])
         self.declare_parameter("object_touch_links", ["fer_hand", "fer_leftfinger", "fer_rightfinger"])
 
@@ -126,8 +126,8 @@ class PickNode(Node):
         self.declare_parameter("table_size", [1.2, 1.2, 0.05])
         # A thin wall across the robot's path. It is wide enough that going
         # over it is far easier than going around it.
-        self.declare_parameter("obstacle_position", [0.50, 0.0, 0.115])
-        self.declare_parameter("obstacle_size", [0.02, 1.0, 0.25])
+        self.declare_parameter("obstacle_position", [0.375, 0.0, 0.03175])
+        self.declare_parameter("obstacle_size", [0.057, 1.0, 0.0635])
 
         self.table_position = self.get_parameter("table_position").value
         self.table_size = self.get_parameter("table_size").value
@@ -136,7 +136,7 @@ class PickNode(Node):
 
         # Destination on the robot's side of the obstacle, on the table below
         # the hand's home position (the home TCP is roughly [0.31, 0.0, 0.49]).
-        self.declare_parameter("place_position", [0.35, 0.0, 0.10])
+        self.declare_parameter("place_position", [0.2794, 0.0, 0.10])
         self.place_position = self.get_parameter("place_position").value
 
         self.object_attached = False
