@@ -84,7 +84,7 @@ class PickNode(Node):
         self.declare_parameter("gripper_action", "/fer_gripper/gripper_action")
         self.declare_parameter("require_gripper", False)
         self.declare_parameter("open_width", 0.06)
-        self.declare_parameter("closed_width", 0.02)
+        self.declare_parameter("closed_width", 0.049)
 
         self.gripper_action_name = self.get_parameter("gripper_action").value
         self.require_gripper = self.get_parameter("require_gripper").value
@@ -302,6 +302,10 @@ class PickNode(Node):
             return False
 
         result = await goal_handle.get_result_async()
+        self.get_logger().info(
+            f"Gripper '{name}': status={result.status}, "
+            f"reached_goal={result.result.reached_goal}, stalled={result.result.stalled}, "
+            f"position={result.result.position:.4f}, effort={result.result.effort:.2f}")
 
         if result.status == GoalStatus.STATUS_SUCCEEDED and (result.result.reached_goal or result.result.stalled):
             self.get_logger().info(f"Gripper '{name}' completed.")

@@ -25,8 +25,8 @@ class MotionPlanner():
     def execute_plan(self, plan):
         goal = ExecuteTrajectory.Goal()
         goal.trajectory = plan.solution # trajectory
-        goal.request.max_velocity_scaling_factor = 0.1
-        goal.request.max_acceleration_scaling_factor = 0.1
+        # goal.request.max_velocity_scaling_factor = 0.1
+        # goal.request.max_acceleration_scaling_factor = 0.1
         return self.node._cli_traj.send_goal_async(goal)
 
     def plan_cartesian(self, waypoints, start_config: JointState, execute_later: bool):
@@ -37,6 +37,8 @@ class MotionPlanner():
         self.cartreq.waypoints = waypoints # list
         self.cartreq.max_step = 0.01
         # TODO: CITATION
+        self.cartreq.max_velocity_scaling_factor = 0.1
+        self.cartreq.max_acceleration_scaling_factor = 0.1
         self.cartreq.jump_threshold = 0.0
         self.cartreq.avoid_collisions = True
         self.cartreq.start_state.is_diff = True
