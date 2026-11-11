@@ -18,3 +18,28 @@ The integrated pick-and-place implementation completed a successful end-to-end t
     Used to understand integration test for planning scene and fixed a bug in test_planning.py. Note that test_planning.py was originally copy/pasted from test_pose.py and modified.
 [6] Claude Sonnet 5.5. Anthropic. Used on 11/09/2026. Summary with AI Transcript: ai_citations/citation6_transcript.txt
     Identified overall bugs in pick_node.py and MotionPlanner.py to ensure smooth integration.
+
+[7] Googled the "difference between fer_hand and fer_hand_tcp" with gemini responding. Used on 11/8/2026. 
+    Used in RobotState and PlanningScene for hand-coding the link names
+
+[8] https://github.com/moveit/moveit_tutorials/blob/kinetic-devel/doc/planning_scene/src/planning_scene_tutorial.cpp
+    Used on 11/8/2026. Used to understand how to go about writing PlanningScene
+
+[9] https://moveit.picknik.ai/main/doc/examples/motion_planning_python_api/motion_planning_python_api_tutorial.html#using-a-planning-scene
+    Used on 11/8/2026. Used to understand how to go about writing PlanningScene
+
+[10] https://moveit.picknik.ai/main/doc/examples/planning_scene_ros_api/planning_scene_ros_api_tutorial.html
+    Used on 11/8/2026. Used to understand how to go about writing PlanningScene
+
+[11] Claude Sonnet 5.5. Anthropic. Used on 11/8/2026.
+    Checked that no parts were missing from RobotState and PlanningScene before commiting the files. No changes were made based on the AI's response.
+
+[12] Claude Sonnet 5.5. Anthropic. Used on 11/9/2026.
+    Used to bug testing in test_pose and understanding what parts needed to be added in order to check if the robot moved from one pose to the other
+
+[13] Claude Sonnet 5.5. Anthropic. Used on 11/10/2026.
+    Checked after making changes that setup.py had all the needed changes. No changes were made based on the AI's response.
+
+[14] Claude Sonnet 5.5. Anthropic. Used on 11/10/2026. [Summary] [with AI] ai_citations/citation14_transcript.txt
+    While testing with the physical robot, we ran into several issues, so claude was used to understand the issues and fix them in our code.
+    [Summary] made with AI to summarize the entire chat history

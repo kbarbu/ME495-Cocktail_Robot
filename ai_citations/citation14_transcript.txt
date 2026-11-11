@@ -1,0 +1,12 @@
+Summary of AI assistance
+
+On November 10, 2026, I used Claude (Anthropic) to help debug a ROS 2 pick-and-place program for a Franka FER arm, written in Python with MoveIt. I supplied my code (pick_node.py, MotionPlanner.py, PlanningScene.py, RobotState.py, and a launch file), terminal logs, screenshots, and a process listing, and asked why individual errors were happening. I also asked how to resolve a git push rejection. Claude explained likely causes, suggested commands and code changes, and interpreted my output. I ran the commands and made the code changes myself.
+
+What was asked and what Claude answered
+
+An AttributeError about RcutilsLogger having no warn. Claude explained that the method is warning() in newer ROS 2 releases, and that the code only reached it when an error branch ran. It also pointed out that the gripper controller failed to load because its type parameter was missing from the controller config.
+A git push rejected as non-fast-forward. Claude explained that local and remote history had diverged and walked through merging or rebasing, resolving conflicts, and aborting if needed.
+“Failed to move above the object.” Claude first guessed at planning failures and collisions. The logs showed two move_group servers answering the same action, so the program received a failure from one while the other executed the motion. After several diagnostic steps (checking the action graph, process list, and your lab instructions), we found the cause: my launch file started a local demo stack on my laptop while the lab’s real move_group was already running on the station machine, both on ROS domain 0. The fix was to not launch the demo locally and to run only RViz and the pick node on the laptop.
+“Gripper opening failed.” Claude suggested adding logging for the gripper result, which showed the action server was working. Changing the open width fixed it.
+An ExecuteTrajectory_Goal error. The installed copy of MotionPlanner.py set a goal.request field that ExecuteTrajectory goals don’t have. Claude identified the bad lines and recommended rebuilding with --symlink-install so edits to the source take effect.
+“Failed to close the gripper.” With no cube present, the fingers closed fully, which was expected. With the cube present, the fingers closed on it (about 49 mm) but the driver still reported an abort, because the requested closing width was far from the cube’s width. The recommended fix is setting the closing width close to the object’s width. That fix hasn’t been tested yet.

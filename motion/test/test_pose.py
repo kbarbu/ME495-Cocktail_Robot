@@ -30,11 +30,11 @@ POSE_B = ((0.4, 0.2, 0.4), (1.0, 0.0, 0.0, 0.0))
 @pytest.mark.launch_test
 @launch_testing.markers.keep_alive
 def generate_test_description():
-    # BEGIN_CITATION []
+    # BEGIN_CITATION [12]
     demo = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             [FindPackageShare('franka_fer_moveit_config'), '/launch/demo.launch.py']))
-    # END_CITATION []
+    # END_CITATION [12]
     return LaunchDescription([
         EnableRmwIsolation(),
         demo,
@@ -68,11 +68,11 @@ class TestPoseMove(unittest.TestCase):
 
         distance = math.dist((pose.position.x, pose.position.y, pose.position.z), pos)
 
-        # BEGIN_CITATION []
+        # BEGIN_CITATION [12]
         # |q1 . q2| is close to 1 when the orientations match (q and -q are the same rotation)
         dot = abs(pose.orientation.x * quat[0] + pose.orientation.y * quat[1] +
                   pose.orientation.z * quat[2] + pose.orientation.w * quat[3])
-        # END_CITATION []
+        # END_CITATION [12]
 
         return distance < 0.02 and dot > 0.9995
 
@@ -88,7 +88,7 @@ class TestPoseMove(unittest.TestCase):
                 break
         assert self.state.get_ee_location() is not None, 'never received joint states / tf'
 
-        # BEGIN_CITATION []
+        # BEGIN_CITATION [12]
         pub = self.node.create_publisher(JointTrajectory, '/fer_arm_controller/joint_trajectory', 10)
         while pub.get_subscription_count() == 0:
             rclpy.spin_once(self.node, timeout_sec=0.1)
@@ -105,7 +105,7 @@ class TestPoseMove(unittest.TestCase):
         start_time = self.node.get_clock().now()
         while self.node.get_clock().now() - start_time < Duration(seconds=5.0):
             rclpy.spin_once(self.node, timeout_sec=0.1)
-        # END_CITATION []
+        # END_CITATION [12]
 
         for pos, quat in (POSE_A, POSE_B):
             goal = PoseStamped()
@@ -116,7 +116,7 @@ class TestPoseMove(unittest.TestCase):
             goal.pose.orientation.z = quat[2]
             goal.pose.orientation.w = quat[3]
 
-            # BEGIN_CITATION []
+            # BEGIN_CITATION [12]
             future = self.planner.plan_pose(None, goal, execute_later=False)
             rclpy.spin_until_future_complete(self.node, future, timeout_sec=10.0)
             goal_handle = future.result()
@@ -126,7 +126,7 @@ class TestPoseMove(unittest.TestCase):
             rclpy.spin_until_future_complete(self.node, result_future, timeout_sec=60.0)
             error_code = result_future.result().result.error_code.val
             assert error_code == MoveItErrorCodes.SUCCESS, f'move failed, error code {error_code}'
-            # END_CITATION []
+            # END_CITATION [12]
 
             start_time = self.node.get_clock().now()
             while not self.at_pose(pos, quat):
@@ -142,6 +142,6 @@ class TestNodeShutdown(unittest.TestCase):
 
     def test_exit_codes(self, proc_info):
         """Assert that each process exited cleanly."""
-        # BEGIN_CITATION []
+        # BEGIN_CITATION [12]
         launch_testing.asserts.assertExitCodes(proc_info, allowable_exit_codes=[0, 1, -6, -11, -2])
-        # END_CITATION []
+        # END_CITATION [12]
