@@ -19,8 +19,8 @@ setup(
     zip_safe=True,
     maintainer='Karissa Barbu',
     maintainer_email='karissabarbu2027@u.northwestern.edu',
-    description='TODO: Package description',
-    license='TODO: License declaration',
+    description='Package that interfaces with ROS API for /move_group in MoveIt 2',
+    license='Apache-2.0',
     extras_require={
         'test': [
             'pytest',
