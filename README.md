@@ -13,6 +13,8 @@ over a barrier, and dropping the block on the other side of the barrier.
 5. In a third terminal, run `ros2 service call /pick std_srvs/srv/Trigger` to start the pick and place task.
 6. Here is a video of the Rviz demo:
 
+https://github.com/user-attachments/assets/27c3cca9-cd78-4032-ad0d-f9dc160da585
+
 7. Here is a video of the Franka demo:
 
 

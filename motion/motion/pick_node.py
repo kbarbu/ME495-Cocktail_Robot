@@ -470,8 +470,8 @@ class PickNode(Node):
                 lambda: self.robot_state.get_joint_config() is not None, 10.0):
             return False, 'No joint states received.'
 
-        moveit_ready = (lambda: self._client.server_is_ready()
-                        and self._cli_traj.server_is_ready()
+        moveit_ready = (lambda: self.planner._client.server_is_ready()
+                        and self.planner._cli_traj.server_is_ready()
                         and self.planner.cart.service_is_ready())
         if not await self.wait_until(moveit_ready, 10.0):
             return False, 'MoveIt (move_group) is not available.'
