@@ -42,7 +42,9 @@ class MotionPlanner():
 
         """
         goal = ExecuteTrajectory.Goal()
+        # BEGIN_CITATION [6]
         goal.trajectory = plan.solution  # trajectory
+        # END_CITATION
         return self._cli_traj.send_goal_async(goal)
 
     def plan_cartesian(self, waypoints, start_config: JointState, execute_later: bool):
@@ -62,13 +64,13 @@ class MotionPlanner():
         self.cartreq.link_name = 'fer_hand_tcp'
         self.cartreq.waypoints = waypoints  # list
         self.cartreq.max_step = 0.01
-        # TODO: CITATION
+        # BEGIN_CITATION [6]
         self.cartreq.max_velocity_scaling_factor = 0.1
         self.cartreq.max_acceleration_scaling_factor = 0.1
         self.cartreq.jump_threshold = 0.0
         self.cartreq.avoid_collisions = True
         self.cartreq.start_state.is_diff = True
-        #
+        # END_CITATION
         if start_config is not None:
             self.cartreq.start_state.joint_state = start_config
 
@@ -77,13 +79,13 @@ class MotionPlanner():
         if execute_later:
             return path  # future obj
         else:
-            # TODO: cite
+            # BEGIN_CITATION [4]
             def _execute_when_ready(future):
                 res = future.result()
                 if (res is not None):
                     self.execute_plan(res.solution)
             path.add_done_callback(_execute_when_ready)
-            #
+            # END_CITATION
 
     def plan_joints(self, start_joint: JointState, goal_joint: JointState, execute_later: bool):
         """
@@ -98,10 +100,11 @@ class MotionPlanner():
         """
         goal = MoveGroup.Goal()
         goal.request.group_name = 'fer_arm'
+        # BEGIN_CITATION [6]
         goal.request.max_velocity_scaling_factor = 0.1
         goal.request.max_acceleration_scaling_factor = 0.1
-        # TODO: CITATION
         goal.request.start_state.is_diff = True
+        # END_CITATION
         if start_joint is not None:
             goal.request.start_state.joint_state = start_joint
 
@@ -134,9 +137,11 @@ class MotionPlanner():
         """
         goal = MoveGroup.Goal()
         goal.request.group_name = 'fer_arm'
+        # BEGIN_CITATION [6]
         goal.request.start_state.is_diff = True
         goal.request.max_velocity_scaling_factor = 0.1
         goal.request.max_acceleration_scaling_factor = 0.1
+        # END_CITATION
         if start_config is not None:
             goal.request.start_state.joint_state = start_config
 
@@ -153,7 +158,9 @@ class MotionPlanner():
             goal_pose.position = goal_config.pose.position
         else:
             pc = PositionConstraint(
+                # BEGIN_CITATION [6]
                 link_name='fer_hand_tcp',
+                # END_CITATION
                 constraint_region=BoundingVolume(primitives=[sphere], primitive_poses=[goal_pose]),
                 weight=1.0
             )
@@ -166,7 +173,9 @@ class MotionPlanner():
             goal_pose.orientation = Quaternion(x=0.0, y=0.0, z=0.0, w=1.0)  # identity
         else:
             oc = OrientationConstraint(
+                # BEGIN_CITATION [6]
                 link_name='fer_hand_tcp',
+                # END_CITATION
                 orientation=goal_config.pose.orientation,
                 absolute_x_axis_tolerance=0.01,
                 absolute_y_axis_tolerance=0.01,
@@ -195,9 +204,11 @@ class MotionPlanner():
         # named config might not work
         goal = MoveGroup.Goal()
         goal.request.group_name = 'fer_arm'
+        # BEGIN_CITATION [6]
         goal.request.start_state.is_diff = True
         goal.request.max_velocity_scaling_factor = 0.1
         goal.request.max_acceleration_scaling_factor = 0.1
+        # END_CITATION
         if start_config is not None:
             goal.request.start_state.joint_state = start_config
 

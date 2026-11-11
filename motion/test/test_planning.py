@@ -79,7 +79,9 @@ class TestPoseMove(unittest.TestCase):
 
     def test_move(self):
         # Wait until move_group says it is ready to plan
+        # BEGIN_CITATION [5]
         assert self.planner._client.wait_for_server(timeout_sec=30.0), 'move_group never came up'
+        # END_CITATION
 
         # Add box where goal position is for collision
         self.scene.add_box('box', BOX_POS, [0.1, 0.1, 0.1])
