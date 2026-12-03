@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<launch>
+    <!-- BEGIN_CITATION [1j] -->
+
+    <!-- Choose whether to start the Franka demonstration. -->
+    <arg name="demo" default="true"
+         description="Start the Franka demonstration when true." />
+
+    <!-- Start the Franka demonstration in demo mode. -->
+    <include file="$(find-pkg-share franka_fer_moveit_config)/launch/demo.launch.py"
+             if="$(var demo)" />
+
+    <!-- Start RViz without the demonstration. -->
+    <node pkg="rviz2" exec="rviz2" name="rviz2"
+          output="screen" unless="$(var demo)" />
+
+    <!-- Do not enable motion until the example geometry is checked in RViz. -->
+    <arg name="enable_motion" default="false" />
+
+    <!-- Start the pick-and-place node. -->
+    <node pkg="motion" exec="pick_node" name="pick_node"
+          output="screen">
+        <!-- Pick node uses its declared default scene and motion parameters. -->
+        <param name="enable_motion" type="bool" value="$(var enable_motion)" />
+    </node>
+
+    <!-- END_CITATION -->
+</launch>
