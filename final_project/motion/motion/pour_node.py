@@ -6,15 +6,11 @@ The node builds on the group's motion planning interface:
     PlanningScene: table, obstacle and the attached object
     RobotState:    current joint configuration, end-effector pose and IK
 
-A call to /pick runs these steps:
-    1. Move the arm directly above the object.
-    2. Open the gripper.
-    3. Move straight down until the object is between the fingers.
-    4. Close the gripper.
-    5. Lift the object slightly off the table.
-    6. Attach a box (the size of the object) to the end-effector.
-    7. Move the object to the other side of the obstacle.
-    8. Release the object and detach the box.
+    log.info('Step 1: opening the gripper.')
+    log.info('Step 2: moving in front of bottle.')
+    log.info('Step 3: moving to bottle block.')
+    log.info('Step 4: closing the gripper.')
+
 
 ROS Interfaces:
     Services:
@@ -38,7 +34,7 @@ ROS Interfaces:
         end_effector_link (str): Robot link used for Cartesian movements.
         grasp_orientation (float[4]): Gripper orientation [x, y, z, w]
             (default points the gripper straight down).
-        object_id (str): Collision object name for the grasped object.
+        bottle_id (str): Collision object name for the grasped object.
         object_position (float[3]): Object center [x, y, z] in the base frame.
         object_size (float[3]): Object [x, y, z] dimensions in meters.
         object_offset (float[3]): Object center relative to the TCP when grasped.
@@ -57,6 +53,7 @@ from control_msgs.action import GripperCommand
 from geometry_msgs.msg import PoseStamped
 from motion.MotionPlanner import MotionPlanner
 from motion.PlanningScene import PlanningScene
+from motion.pour import Pour
 from motion.RobotState import RobotState
 from moveit_msgs.msg import MoveItErrorCodes
 import rclpy
@@ -70,17 +67,18 @@ from std_srvs.srv import Trigger
 import numpy as np
 
 
-class PickNode(Node):
+class PourNode(Node):
     """Coordinate the pick-and-place sequence using the group's code."""
 
     def __init__(self):
         """Initialize the pick-and-place ROS node and its components."""
-        super().__init__('pick_node')
+        super().__init__('pour_node')
 
         # All three components share this node.
         self.planner = MotionPlanner(self)
         self.robot_state = RobotState(self)
         self.scene = PlanningScene(self)
+        self.pour = Pour(self)
 
         # Gripper action client.
         self.declare_parameter('gripper_action', '/fer_gripper/gripper_action')
@@ -114,6 +112,7 @@ class PickNode(Node):
         # the robot, the object sits beyond it, and the destination is on the
         # robot's side of the wall, near the hand's home position. The arm
         # therefore has to reach over the wall and carry the object back over it.
+        # this (bottle_id) is actually box attached to bottle
         self.declare_parameter('bottle_id', 'pick_bottle') # TODO: double check pick_bottle / pick_object
         self.declare_parameter('bottle_position', [0.477, -0.2, 0.1]) # from vision
         self.declare_parameter('bottle_size', [0.0508, 0.0508, 0.0508])
@@ -173,6 +172,7 @@ class PickNode(Node):
     # ------------------------------------------------------------------
     # Small helpers
     # ------------------------------------------------------------------
+    # TODO: TRY TO MAKE WORK WITHOUT SLEEP
     async def sleep(self, seconds):
         """Wait without blocking the executor thread."""
         future = Future()
@@ -245,10 +245,10 @@ class PickNode(Node):
         await self.wait_until(lambda: self.scene.ps.get_subscription_count() > 0, 5.0)
 
         if self.object_attached:
-            self.scene.detach(self.object_id, link=self.end_effector_link)
+            self.scene.detach(self.bottle_id, link=self.end_effector_link)
             self.object_attached = False
-        self.scene.remove_box(self.object_id)
-        self.scene.load(self.scene_objects())
+        self.scene.remove_all_collision_objects() # remove all from scene
+        self.scene.load(self.scene_objects()) # load all from scene
         await self.sleep(0.5)
 
     async def attach_object(self):
@@ -270,9 +270,9 @@ class PickNode(Node):
                   ee_pose.position.z + self.object_offset[2]]
 
         # The box must exist in the scene before it can be attached.
-        self.scene.add_box(self.object_id, center, list(self.object_size))
+        self.scene.add_box(self.bottle_id, center, list(self.object_size))
         await self.sleep(0.5)
-        self.scene.attach(self.object_id, link=self.end_effector_link,
+        self.scene.attach(self.bottle_id, link=self.end_effector_link,
                           touch_links=list(self.object_touch_links))
         self.object_attached = True
         await self.sleep(0.5)
@@ -292,10 +292,10 @@ class PickNode(Node):
             bool: True once the box has been detached.
 
         """
-        self.scene.detach(self.object_id, link=self.end_effector_link)
+        self.scene.detach(self.bottle_id, link=self.end_effector_link)
         self.object_attached = False
         await self.sleep(0.5)
-        self.scene.remove_box(self.object_id)
+        self.scene.remove_box(self.bottle_id)
         await self.sleep(0.5)
 
         self.get_logger().info('Object detached from the end-effector.')
@@ -466,15 +466,7 @@ class PickNode(Node):
     # ------------------------------------------------------------------
     # The task
     # ------------------------------------------------------------------
-    async def run_pick_and_place(self):
-        """
-        Run the eight pick-and-place steps.
-
-        Returns
-        -------
-            tuple[bool, str]: success flag and a message for the service response.
-
-        """
+    async def run_bottle_set(self):
         log = self.get_logger()
 
         # Make sure everything we depend on is up (move_group and the joint
@@ -491,82 +483,90 @@ class PickNode(Node):
 
         await self.reset_scene()
 
-        # Pose directly above the object; lowering by lower_distance puts the
-        # fingertips at the object's center height.
-        grasp_height = self.object_position[2] + 0.02
-        above_object = self.make_pose([self.object_position[0],
-                                       self.object_position[1],
-                                       grasp_height + self.lower_distance])
-        place_pose = self.make_pose(self.place_position)
+        bottle_setup = self.make_pose([self.bottle_position[0]-0.02,
+                                       self.bottle_position[1],
+                                       self.bottle_position[2]])
 
-        await self.check_reachable(above_object, 'pose above the object')
-        await self.check_reachable(place_pose, 'place pose')
-
-        log.info('Step 1/8: moving above the object.')
-        if not await self.move_to_pose(above_object, 'pose above the object'):
-            return False, 'Failed to move above the object.'
-
-        log.info('Step 2/8: opening the gripper.')
+        log.info('Step 1: opening the gripper.')
         if not await self.open_gripper():
             return False, 'Gripper opening failed.'
 
-        log.info('Step 3/8: lowering the gripper.')
-        if not await self.move_vertical(-self.lower_distance):
-            return False, 'Failed to lower the gripper.'
+        log.info('Step 2: moving in front of bottle.')
+        if not await self.move_to_pose(bottle_setup, 'pose in front of bottle'):
+            return False, 'Failed to move in front of bottle.'
 
-        log.info('Step 4/8: closing the gripper.')
+        return True, 'Bottle setup completed successfully.'
+
+    async def run_pick_bottle(self):
+        log = self.get_logger()
+
+        self.bottle_pick = self.make_pose([self.bottle_position[0],
+                                       self.bottle_position[1],
+                                       self.bottle_position[2]])
+
+        log.info('Step 3: moving to bottle block.')
+        if not await self.move_to_pose(self.bottle_pick, 'pose at bottle block.'):
+            return False, 'Failed to move around bottle block.'
+
+        log.info('Step 4: closing the gripper.')
         if not await self.close_gripper():
             return False, 'Failed to close the gripper.'
 
-        log.info('Step 5/8: lifting the object.')
+        log.info('Step 5: lifting the object.')
         if not await self.move_vertical(self.lift_distance):
             return False, 'Failed to lift the object.'
 
-        log.info('Step 6/8: attaching the object.')
+        log.info('Step 6: attach the bottle')
         if not await self.attach_object():
-            return False, 'Failed to attach the object.'
+            return False, 'Failed to attach the bottle.'
 
-        log.info('Step 7/8: moving the object past the obstacle.')
+        return True, 'Bottle picked up successfully.'
 
-        # Raise the carried object above the wall before crossing it.
-        wall_top = self.obstacle_position[2] + self.obstacle_size[2] / 2.0
-        clearance_height = wall_top + self.object_size[2] / 2.0 + 0.10
+    async def run_pour_set(self):
+        log = self.get_logger()
 
-        current_pose = self.robot_state.get_ee_location()
-        if current_pose is None:
-            return False, 'Could not determine the current end-effector pose.'
+        cup_pose = self.make_pose([self.cup_position[0],
+                                   self.cup_position[1],
+                                   self.cup_position[2]])
+        self.pour_setup = self.pour.pour_setup(cup_pose)
 
-        # First move vertically above the wall.
-        lift_over_wall = clearance_height - current_pose.position.z
-        if lift_over_wall > 0.0:
-            if not await self.move_vertical(lift_over_wall):
-                return False, 'Failed to lift the object above the obstacle.'
+        log.info('Step 7: setting up to pour.')
+        if not await self.move_to_pose(self.pour_setup, 'pose for pouring.'):
+            return False, 'Failed to move to pouring pose.'
 
-        # Carry the object across while maintaining wall clearance.
-        crossing_pose = self.make_pose([
-            self.place_position[0],
-            self.place_position[1],
-            clearance_height,
-        ])
+        return True, 'Ready to pour.'
 
-        if not await self.move_to_pose(crossing_pose, 'pose above the destination'):
-            return False, 'Failed to carry the object over the obstacle.'
+    async def run_pour(self):
+        log = self.get_logger()
 
-        # Lower toward the specified placement pose.
-        if not await self.move_to_pose(place_pose, 'place pose'):
-            return False, 'Failed to move the object to the destination.'
+        pour = self.pour.pour_orientation()
 
-        log.info('Step 8/8: releasing the object.')
+        log.info('Step 8: pouring.')
+        if not await self.move_to_pose(pour, 'orientation for pouring.'):
+            return False, 'Failed to pour.'
 
-        log.info('Step 8/8: releasing the object.')
+        log.info('Step 9: stop pouring.')
+        if not await self.move_to_pose(self.pour_setup, 'pose for pouring.'):
+            return False, 'Failed to move to pouring pose.'
+
+        return True, 'Pour complete.'
+
+    async def run_place_bottle(self):
+        log = self.get_logger()
+
+        log.info('Step 10: putting bottle back.')
+        if not await self.move_to_pose(self.bottle_pick, 'pose at bottle block.'):
+            return False, 'Failed to replace bottle.'
+
+        log.info('Step 11: releasing bottle.')
         if not await self.open_gripper():
-            return False, 'Failed to release the object.'
+            return False, 'Failed to open gripper'
         if not await self.detach_object():
-            return False, 'Failed to detach the object.'
+            return False, 'Failed to detach the bottle.'
 
-        return True, 'Pick-and-place task completed successfully.'
+        return True, 'Bottle placed.'
 
-    async def pick_callback(self, request, response):
+    async def bottle_set_callback(self, request, response):
         """
         Handle a request to perform the pick-and-place task.
 
@@ -581,9 +581,9 @@ class PickNode(Node):
 
         """
         try:
-            success, message = await self.run_pick_and_place()
+            success, message = await self.run_bottle_set()
         except Exception as err:  # report the problem rather than leave the caller hanging
-            self.get_logger().error(f'Pick-and-place raised an exception: {err!r}')
+            self.get_logger().error(f'Bottle_set raised an exception: {err!r}')
             success, message = False, f'Unexpected error: {err}'
 
         if success:
@@ -595,11 +595,127 @@ class PickNode(Node):
         response.message = message
         return response
 
+    async def pick_bottle_callback(self, request, response):
+        """
+        Handle a request to perform the pick-and-place task.
+
+        Args
+        ----
+            request (Trigger.Request): Incoming request to start the task.
+            response (Trigger.Response): Response to populate with the result.
+
+        Returns
+        -------
+            Trigger.Response: Indicates whether the requested operations succeeded.
+
+        """
+        try:
+            success, message = await self.run_pick_bottle()
+        except Exception as err:  # report the problem rather than leave the caller hanging
+            self.get_logger().error(f'Pick_bottle raised an exception: {err!r}')
+            success, message = False, f'Unexpected error: {err}'
+
+        if success:
+            self.get_logger().info(message)
+        else:
+            self.get_logger().error(message)
+
+        response.success = success
+        response.message = message
+        return response
+
+    async def pour_set_callback(self, request, response):
+        """
+        Handle a request to perform the pick-and-place task.
+
+        Args
+        ----
+            request (Trigger.Request): Incoming request to start the task.
+            response (Trigger.Response): Response to populate with the result.
+
+        Returns
+        -------
+            Trigger.Response: Indicates whether the requested operations succeeded.
+
+        """
+        try:
+            success, message = await self.run_pour_set()
+        except Exception as err:  # report the problem rather than leave the caller hanging
+            self.get_logger().error(f'Pour_set raised an exception: {err!r}')
+            success, message = False, f'Unexpected error: {err}'
+
+        if success:
+            self.get_logger().info(message)
+        else:
+            self.get_logger().error(message)
+
+        response.success = success
+        response.message = message
+        return response
+
+    async def pour_callback(self, request, response):
+        """
+        Handle a request to perform the pick-and-place task.
+
+        Args
+        ----
+            request (Trigger.Request): Incoming request to start the task.
+            response (Trigger.Response): Response to populate with the result.
+
+        Returns
+        -------
+            Trigger.Response: Indicates whether the requested operations succeeded.
+
+        """
+        try:
+            success, message = await self.run_pour()
+        except Exception as err:  # report the problem rather than leave the caller hanging
+            self.get_logger().error(f'Pour raised an exception: {err!r}')
+            success, message = False, f'Unexpected error: {err}'
+
+        if success:
+            self.get_logger().info(message)
+        else:
+            self.get_logger().error(message)
+
+        response.success = success
+        response.message = message
+        return response
+
+    async def place_bottle_callback(self, request, response):
+        # also think about resetting for next bottle
+        """
+        Handle a request to perform the pick-and-place task.
+
+        Args
+        ----
+            request (Trigger.Request): Incoming request to start the task.
+            response (Trigger.Response): Response to populate with the result.
+
+        Returns
+        -------
+            Trigger.Response: Indicates whether the requested operations succeeded.
+
+        """
+        try:
+            success, message = await self.run_place_bottle()
+        except Exception as err:  # report the problem rather than leave the caller hanging
+            self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
+            success, message = False, f'Unexpected error: {err}'
+
+        if success:
+            self.get_logger().info(message)
+        else:
+            self.get_logger().error(message)
+
+        response.success = success
+        response.message = message
+        return response
 
 def main(args=None):
     """Initialize ROS 2 and run the pick-and-place node."""
     rclpy.init(args=args)
-    node = PickNode()
+    node = PourNode()
     executor = MultiThreadedExecutor(num_threads=4)
 
     try:
