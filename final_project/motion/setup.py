@@ -28,7 +28,8 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            'pick_node = motion.pick_node:main',
+            'pour_node = motion.pour_node:main',
+            # 'pick_node = motion.pick_node:main',
         ],
     },
 )

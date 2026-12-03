@@ -18,7 +18,7 @@
     <arg name="enable_motion" default="false" />
 
     <!-- Start the pick-and-place node. -->
-    <node pkg="motion" exec="pick_node" name="pick_node"
+    <node pkg="motion" exec="pour_node" name="pour_node"
           output="screen">
         <!-- Pick node uses its declared default scene and motion parameters. -->
         <param name="enable_motion" type="bool" value="$(var enable_motion)" />

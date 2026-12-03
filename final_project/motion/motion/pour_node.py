@@ -97,10 +97,10 @@ class PourNode(Node):
         self.declare_parameter('lift_distance', 0.03) # TODO: UPDATE
         self.declare_parameter('end_effector_link', 'fer_hand_tcp')
         # Rotating the hand 180 degrees about x makes the fingers point down.
-        self.declare_parameter('grasp_orientation', [0.0, 
-                                                     0.0, 
-                                                     np.sin(np.pi / 4.0), 
-                                                     np.cos(np.pi / 4.0)])
+        self.declare_parameter('grasp_orientation', [-0.5, 
+                                                     -0.5,
+                                                     -0.5, 
+                                                     0.5])
 
         self.lower_distance = self.get_parameter('lower_distance').value
         self.lift_distance = self.get_parameter('lift_distance').value
@@ -114,7 +114,7 @@ class PourNode(Node):
         # therefore has to reach over the wall and carry the object back over it.
         # this (bottle_id) is actually box attached to bottle
         self.declare_parameter('bottle_id', 'pick_bottle') # TODO: double check pick_bottle / pick_object
-        self.declare_parameter('bottle_position', [0.477, -0.2, 0.1]) # from vision
+        self.declare_parameter('bottle_position', [0.477, 0.3, 0.1]) # from vision
         self.declare_parameter('bottle_size', [0.0508, 0.0508, 0.0508])
         self.declare_parameter('bottle_offset', [0.0, 0.0, 0.0])
         self.declare_parameter(
@@ -247,7 +247,7 @@ class PourNode(Node):
         if self.object_attached:
             self.scene.detach(self.bottle_id, link=self.end_effector_link)
             self.object_attached = False
-        self.scene.remove_all_collision_objects() # remove all from scene
+        self.scene.remove_box(self.bottle_id) # remove from scene
         self.scene.load(self.scene_objects()) # load all from scene
         await self.sleep(0.5)
 
@@ -265,15 +265,15 @@ class PourNode(Node):
             self.get_logger().error('End-effector pose is unavailable.')
             return False
 
-        center = [ee_pose.position.x + self.object_offset[0],
-                  ee_pose.position.y + self.object_offset[1],
-                  ee_pose.position.z + self.object_offset[2]]
+        center = [ee_pose.position.x + self.bottle_offset[0],
+                  ee_pose.position.y + self.bottle_offset[1],
+                  ee_pose.position.z + self.bottle_offset[2]]
 
         # The box must exist in the scene before it can be attached.
-        self.scene.add_box(self.bottle_id, center, list(self.object_size))
+        self.scene.add_box(self.bottle_id, center, list(self.bottle_size))
         await self.sleep(0.5)
         self.scene.attach(self.bottle_id, link=self.end_effector_link,
-                          touch_links=list(self.object_touch_links))
+                          touch_links=list(self.bottle_touch_links))
         self.object_attached = True
         await self.sleep(0.5)
 
@@ -378,10 +378,10 @@ class PourNode(Node):
         try:
             solution = await self.robot_state.inverse_kin(pose=pose.pose)
         except RuntimeError as err:
-            self.get_logger().warn(f'Could not check reachability of the {label}: {err}')
+            self.get_logger().info(f'Could not check reachability of the {label}: {err}')
             return
         if solution is None:
-            self.get_logger().warn(f'IK found no collision-free solution for the {label}.')
+            self.get_logger().info(f'IK found no collision-free solution for the {label}.')
 
     async def move_to_pose(self, pose, label):
         """
@@ -397,6 +397,8 @@ class PourNode(Node):
             bool: True if the robot reaches the pose.
 
         """
+        self.get_logger().info('Move to pose...')
+
         current_joints = self.robot_state.get_joint_config()
         if current_joints is None:
             self.get_logger().error('Current joint configuration is unavailable.')
@@ -483,9 +485,12 @@ class PourNode(Node):
 
         await self.reset_scene()
 
-        bottle_setup = self.make_pose([self.bottle_position[0]-0.02,
-                                       self.bottle_position[1],
+        bottle_setup = self.make_pose([self.bottle_position[0],
+                                       self.bottle_position[1]-0.02,
                                        self.bottle_position[2]])
+        log.info(f"{bottle_setup}")
+
+        await self.check_reachable(bottle_setup, 'bottle_setup')
 
         log.info('Step 1: opening the gripper.')
         if not await self.open_gripper():
@@ -539,14 +544,19 @@ class PourNode(Node):
     async def run_pour(self):
         log = self.get_logger()
 
+        cup_pose = self.make_pose([self.cup_position[0],
+                                   self.cup_position[1],
+                                   self.cup_position[2]])
+        pour_setup = self.pour.pour_setup(cup_pose)
+
         pour = self.pour.pour_orientation()
 
         log.info('Step 8: pouring.')
         if not await self.move_to_pose(pour, 'orientation for pouring.'):
             return False, 'Failed to pour.'
-
+        
         log.info('Step 9: stop pouring.')
-        if not await self.move_to_pose(self.pour_setup, 'pose for pouring.'):
+        if not await self.move_to_pose(pour_setup, 'pose for pouring.'):
             return False, 'Failed to move to pouring pose.'
 
         return True, 'Pour complete.'
