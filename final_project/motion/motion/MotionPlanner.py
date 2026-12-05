@@ -18,6 +18,8 @@ from sensor_msgs.msg import JointState
 
 from shape_msgs.msg import SolidPrimitive
 
+import numpy as np
+
 
 class MotionPlanner():
     """Plan and execute paths using MoveGroup actions and messages."""
@@ -124,7 +126,7 @@ class MotionPlanner():
 
         return self._client.send_goal_async(goal)
 
-    def plan_pose(self, start_config: JointState, goal_config: PoseStamped, execute_later: bool):
+    def plan_pose(self, start_config: JointState, goal_config: PoseStamped, execute_later: bool, parallel: bool):
         """
         Plan a path from a starting pose to a goal pose.
 
@@ -151,6 +153,7 @@ class MotionPlanner():
         goal_pose.orientation.w = 1.0
 
         constraint = Constraints()
+        path_constraint = Constraints()
 
         # position is not specified
         if (goal_config.pose.position.x == 0.0 and goal_config.pose.position.y == 0.0
@@ -185,7 +188,20 @@ class MotionPlanner():
             oc.header.frame_id = goal_config.header.frame_id
             constraint.orientation_constraints.append(oc)
 
+        if parallel:
+            poc = OrientationConstraint(
+                link_name = 'fer_hand_tcp',
+                orientation=goal_config.pose.orientation,
+                absolute_x_axis_tolerance = 0.1,
+                absolute_y_axis_tolerance = 0.1,
+                absolute_z_axis_tolerance = 2*np.pi,
+                weight = 1.0
+            )
+            poc.header.frame_id = goal_config.header.frame_id
+            path_constraint.orientation_constraints.append(poc)
+
         goal.request.goal_constraints.append(constraint)
+        goal.request.path_constraints = path_constraint
         goal.planning_options.plan_only = execute_later
 
         return self._client.send_goal_async(goal)
