@@ -94,13 +94,13 @@ class PourNode(Node):
 
         # Vertical movement and grasp orientation.
         self.declare_parameter('lower_distance', 0.10) # TODO: UPDATE
-        self.declare_parameter('lift_distance', 0.03) # TODO: UPDATE
+        self.declare_parameter('lift_distance', 0.1) # TODO: UPDATE
         self.declare_parameter('end_effector_link', 'fer_hand_tcp')
         # Rotating the hand 180 degrees about x makes the fingers point down.
         self.declare_parameter('grasp_orientation', [-0.5, 
                                                      -0.5,
                                                      -0.5, 
-                                                     0.5])
+                                                      0.5])
 
         self.lower_distance = self.get_parameter('lower_distance').value
         self.lift_distance = self.get_parameter('lift_distance').value
@@ -114,7 +114,7 @@ class PourNode(Node):
         # therefore has to reach over the wall and carry the object back over it.
         # this (bottle_id) is actually box attached to bottle
         self.declare_parameter('bottle_id', 'pick_bottle') # TODO: double check pick_bottle / pick_object
-        self.declare_parameter('bottle_position', [0.477, 0.3, 0.1]) # from vision
+        self.declare_parameter('bottle_position', [0.477, 0.3, 0.2]) # from vision
         self.declare_parameter('bottle_size', [0.0508, 0.0508, 0.0508])
         self.declare_parameter('bottle_offset', [0.0, 0.0, 0.0])
         self.declare_parameter(
@@ -127,7 +127,7 @@ class PourNode(Node):
         self.bottle_touch_links = self.get_parameter('bottle_touch_links').value
 
         self.declare_parameter('cup_id', 'cup_object')
-        self.declare_parameter('cup_position', [0.477, 0.0, 0.1]) # from vision
+        self.declare_parameter('cup_position', [0.7, 0.0, 0.1]) # from vision
         self.declare_parameter('cup_size', [0.0508, 0.0508, 0.0508])
         self.declare_parameter('cup_offset', [0.0, 0.0, 0.0])
         self.declare_parameter(
@@ -141,7 +141,7 @@ class PourNode(Node):
 
         # Static parts of the planning scene.
         self.declare_parameter('table_position', [0.45, 0.0, -0.035])
-        self.declare_parameter('table_size', [1.2, 1.2, 0.05])
+        self.declare_parameter('table_size', [1.2, 1.2, 0.0754])
 
         self.table_position = self.get_parameter('table_position').value
         self.table_size = self.get_parameter('table_size').value
@@ -404,7 +404,13 @@ class PourNode(Node):
             self.get_logger().error('Current joint configuration is unavailable.')
             return False
 
-        goal_handle = await self.planner.plan_pose(current_joints, pose, execute_later=False)
+        plan = await self.planner.plan_cartesian([pose.pose], current_joints, execute_later=True)
+        # goal_handle = await self.planner.plan_pose(current_joints, pose, execute_later=False)
+
+        goal_handle = await self.planner.execute_plan(plan)
+
+        self.get_logger().info(f"Target for cartesian: {type(pose)}")
+        self.get_logger().info(f"Target.pose for cartesian: {type(pose.pose)}")
 
         if not goal_handle.accepted:
             self.get_logger().error(f'Move to the {label} was rejected.')
@@ -513,9 +519,9 @@ class PourNode(Node):
         if not await self.move_to_pose(self.bottle_pick, 'pose at bottle block.'):
             return False, 'Failed to move around bottle block.'
 
-        log.info('Step 4: closing the gripper.')
-        if not await self.close_gripper():
-            return False, 'Failed to close the gripper.'
+        # log.info('Step 4: closing the gripper.')
+        # if not await self.close_gripper():
+        #     return False, 'Failed to close the gripper.'
 
         log.info('Step 5: lifting the object.')
         if not await self.move_vertical(self.lift_distance):
@@ -535,6 +541,8 @@ class PourNode(Node):
                                    self.cup_position[2]])
         self.pour_setup = self.pour.pour_setup(cup_pose)
 
+        log.info(f"self.pour_setup: {self.pour_setup}")
+
         log.info('Step 7: setting up to pour.')
         if not await self.move_to_pose(self.pour_setup, 'pose for pouring.'):
             return False, 'Failed to move to pouring pose.'
@@ -544,20 +552,25 @@ class PourNode(Node):
     async def run_pour(self):
         log = self.get_logger()
 
+        pour = self.pour.pour_orientation()
+        log.info(f"BEFORE pour: {pour}")
+
+        log.info('Step 8: pouring.')
+        if not await self.move_to_pose(pour, 'orientation for pouring.'):
+            return False, 'Failed to pour.'
+
         cup_pose = self.make_pose([self.cup_position[0],
                                    self.cup_position[1],
                                    self.cup_position[2]])
         pour_setup = self.pour.pour_setup(cup_pose)
 
-        pour = self.pour.pour_orientation()
-
-        log.info('Step 8: pouring.')
-        if not await self.move_to_pose(pour, 'orientation for pouring.'):
-            return False, 'Failed to pour.'
+        log.info(f"AFTER pour: {pour}")
         
         log.info('Step 9: stop pouring.')
         if not await self.move_to_pose(pour_setup, 'pose for pouring.'):
             return False, 'Failed to move to pouring pose.'
+
+        log.info(f"STOP pour_setup: {pour_setup}")
 
         return True, 'Pour complete.'
 

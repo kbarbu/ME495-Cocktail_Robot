@@ -76,6 +76,8 @@ class MotionPlanner():
         if start_config is not None:
             self.cartreq.start_state.joint_state = start_config
 
+        self.node.get_logger().info(f"Carteisan start config: {start_config}")
+
         path = self.cart.call_async(self.cartreq)
 
         if execute_later:
