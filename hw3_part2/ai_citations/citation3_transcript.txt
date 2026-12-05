@@ -1,5 +1,0 @@
-You asked for a unit test for plan_cartesian in a ROS 2 Python class. I wrote test_plan_cartesian.py, which mocks the node and patches ActionClient and MutuallyExclusiveCallbackGroup. It tests __init__ and plan_cartesian using the real GetCartesianPath and Pose messages.
-
-The first run failed at collection because your module imported a nonexistent rclpy.service.ServiceClient. Once you removed that, the tests passed. The remaining colcon test failures were the ament linters (flake8, mypy, pep257, xmllint). I fixed the flake8 style issues in the test file, and the rest are in your source files or still unexplained.
-
-Last, we covered what plan_joints returns. send_goal_async gives a future that resolves to a goal handle. Calling get_result_async() on that handle gives a second future, and its result holds the MoveGroup.Result with error_code, planned_trajectory, executed_trajectory and planning_time.

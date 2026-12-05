@@ -1,5 +1,0 @@
-You started with an rclpy snippet that attaches a done-callback to a MoveIt Cartesian path future, and asked for the simplest way to write it. I suggested pulling the nested function out into a named method (_execute_if_valid) and explained what it does: it executes the plan only if the response is non-None, MoveIt reports success, and the path fraction is above 0.999.
-
-You then tried several variants, and I pointed out the recurring bug: calling self.execute_plan(path.result().solution) inside add_done_callback(...) runs it immediately, before the future is done, instead of passing a callable. Also, add_done_callback returns None, so it can’t be assigned a result. The fixes were a lambda, a named method, or a blocking spin_until_future_complete approach.
-
-Your final version, with the nested _execute_when_ready function, is correct. The two remaining notes were that it returns None when execute_later is False (so return path at the end if you want the future either way), and that it drops the success and fraction checks, which means failed or partial plans would still be executed.
