@@ -128,7 +128,7 @@ class MotionPlanner():
 
         return self._client.send_goal_async(goal)
 
-    def plan_pose(self, start_config: JointState, goal_config: PoseStamped, execute_later: bool, parallel: bool):
+    def plan_pose(self, start_config: JointState, goal_config: PoseStamped, parallel: bool, pouring: bool=False, execute_later: bool=True):
         """
         Plan a path from a starting pose to a goal pose.
 
@@ -140,7 +140,7 @@ class MotionPlanner():
 
         """
         goal = MoveGroup.Goal()
-        goal.request.group_name = 'fer_arm'
+        goal.request.group_name = 'fer_manipulator'
         # BEGIN_CITATION [6]
         goal.request.start_state.is_diff = True
         goal.request.max_velocity_scaling_factor = 0.1
@@ -194,13 +194,28 @@ class MotionPlanner():
             poc = OrientationConstraint(
                 link_name = 'fer_hand_tcp',
                 orientation=goal_config.pose.orientation,
-                absolute_x_axis_tolerance = 0.1,
-                absolute_y_axis_tolerance = 0.1,
-                absolute_z_axis_tolerance = 2*np.pi,
+                absolute_x_axis_tolerance = 2*np.pi,
+                absolute_y_axis_tolerance = np.pi/2,
+                absolute_z_axis_tolerance = np.pi/2,
                 weight = 1.0
             )
             poc.header.frame_id = goal_config.header.frame_id
             path_constraint.orientation_constraints.append(poc)
+            goal.request.allowed_planning_time = 10.0
+
+        path_box = SolidPrimitive(type=SolidPrimitive.BOX, dimensions=[0.2,0.2,0.2])
+        if pouring:
+            ppc = PositionConstraint(
+                # BEGIN_CITATION [6]
+                link_name='fer_hand_tcp',
+                # END_CITATION
+                constraint_region=BoundingVolume(primitives=[path_box], primitive_poses=[goal_pose]),
+                weight=1.0
+            )
+            ppc.header.frame_id = goal_config.header.frame_id
+            path_constraint.position_constraints.append(ppc)
+            goal.request.allowed_planning_time = 10.0
+
 
         goal.request.goal_constraints.append(constraint)
         goal.request.path_constraints = path_constraint
