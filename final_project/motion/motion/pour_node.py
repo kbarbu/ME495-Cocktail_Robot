@@ -63,6 +63,7 @@ from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.task import Future
 from std_srvs.srv import Trigger
+from franka_msgs.action import Grasp
 
 import numpy as np
 
@@ -79,6 +80,7 @@ class PourNode(Node):
         self.robot_state = RobotState(self)
         self.scene = PlanningScene(self)
         self.pour = Pour(self)
+        self.grasp_client = ActionClient(self, Grasp, '/fer_gripper/grasp')
 
         # Gripper action client.
         self.declare_parameter('gripper_action', '/fer_gripper/gripper_action')
@@ -331,6 +333,8 @@ class PourNode(Node):
 
         goal_handle = await self.franka_hand_controller.send_goal_async(goal)
 
+        self.get_logger().info(f"GRIPPER GOAL HANDLE: {goal_handle}")
+
         if not goal_handle.accepted:
             self.get_logger().error(f"Gripper '{name}' request rejected.")
             return False
@@ -358,6 +362,22 @@ class PourNode(Node):
 
         """
         return await self.send_gripper_goal(self.open_width / 2.0, 0.0, 'open')
+
+    async def grasp(self):
+        goal = Grasp.Goal()
+        goal.width = 0.04
+        goal.speed = 0.05
+        goal.force = 20.0
+        goal.epsilon.inner = 0.01
+        goal.epsilon.outer = 0.01
+
+        goal_handle = await self.grasp_client.send_goal_async(goal)
+        if not goal_handle.accepted:
+            return False
+        result = (await goal_handle.get_result_async()).result
+        if not result.success:
+            self.get_logger().error(f'Grasp failed: {result.error}')
+        return True
 
     async def close_gripper(self):
         """
@@ -568,9 +588,9 @@ class PourNode(Node):
         if not await self.move_to_pose_cartesian(self.bottle_pick, 'pose at bottle block.'):
             return False, 'Failed to move around bottle block.'
 
-        # log.info('Step 4: closing the gripper.')
-        # if not await self.close_gripper():
-        #     return False, 'Failed to close the gripper.'
+        log.info('Step 4: closing the gripper.')
+        if not await self.grasp():
+            return False, 'Failed to close the gripper.'
 
         log.info('Step 5: attach the bottle')
         if not await self.attach_object():
