@@ -188,7 +188,7 @@ class PourNode(Node):
         self.place_bottle_service = self.create_service(Trigger, 'place_bottle', self.place_bottle_callback,
                                                 callback_group=self.pick_group)
 
-        self.place_bottle_service = self.create_service(Trigger, 'make_drink', self.make_drink_callback,
+        self.make_drink_service = self.create_service(Trigger, 'make_drink', self.make_drink_callback,
                                                 callback_group=self.pick_group)
 
         # add service to just update positions
@@ -858,16 +858,24 @@ class PourNode(Node):
             Trigger.Response: Indicates whether the requested operations succeeded.
 
         """
-        try:
-            success, message = await self.set_bottle_callback()
-        except Exception as err:  # report the problem rather than leave the caller hanging
-            self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
-            success, message = False, f'Unexpected error: {err}'
+        procedure = [self.set_bottle_callback(),
+                     self.pick_bottle_callback(),
+                     self.set_pour_callback(),
+                     self.pour_callback(),
+                     self.place_bottle_callback(),
+                     ]
 
-        if success:
-            self.get_logger().info(message)
-        else:
-            self.get_logger().error(message)
+        for callback in procedure:
+            try:
+                success, message = await callback
+            except Exception as err:  # report the problem rather than leave the caller hanging
+                self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
+                success, message = False, f'Unexpected error: {err}'
+
+            if success:
+                self.get_logger().info(message)
+            else:
+                self.get_logger().error(message)
 
         response.success = success
         response.message = message

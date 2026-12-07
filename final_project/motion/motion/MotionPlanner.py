@@ -197,7 +197,7 @@ class MotionPlanner():
                 absolute_x_axis_tolerance = 2*np.pi,
                 absolute_y_axis_tolerance = np.pi/4,
                 absolute_z_axis_tolerance = np.pi/4,
-                weight = 1.0
+                weight = 100.0
             )
             poc.header.frame_id = goal_config.header.frame_id
             path_constraint.orientation_constraints.append(poc)
