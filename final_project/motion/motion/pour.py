@@ -12,8 +12,8 @@ class Pour():
         self.node = node
 
         self.node.declare_parameter('x_offset', -0.1)
-        self.node.declare_parameter('y_offset', -0.25)
-        self.node.declare_parameter('z_offset', 0.2)
+        self.node.declare_parameter('y_offset', -0.2)
+        self.node.declare_parameter('z_offset', 0.27)
 
         self.x_offset = self.node.get_parameter('x_offset').value
         self.y_offset = self.node.get_parameter('y_offset').value
@@ -43,10 +43,10 @@ class Pour():
         return self.goal_pose
 
     def pour_orientation(self):
-        self.goal_pose.pose.orientation.x = -0.6532815
-        self.goal_pose.pose.orientation.y = 0.2705981
-        self.goal_pose.pose.orientation.z = -0.6532815
-        self.goal_pose.pose.orientation.w = 0.2705981
+        self.goal_pose.pose.orientation.x = -0.6123724
+        self.goal_pose.pose.orientation.y = 0.3535534
+        self.goal_pose.pose.orientation.z = -0.6123724
+        self.goal_pose.pose.orientation.w = 0.3535534
         # self.goal_pose.pose.orientation.x = 0.2705981
         # self.goal_pose.pose.orientation.y = 0.6532815
         # self.goal_pose.pose.orientation.z = 0.2705981

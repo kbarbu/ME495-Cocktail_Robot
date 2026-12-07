@@ -63,6 +63,90 @@ class PlanningScene:
         box.operation = operation
         return box
 
+    def make_bottle(self, name, pos, size, operation):
+        """
+        Build a box Collision Object based on the parameters.
+
+        Args:
+        ----
+        name (string): unique id of the created box
+        pos (float[3]): x, y, z position of the center of the box in meters
+        size (float[3]): x, y, z size of the box in meters
+        operation (CollisionObject.ADD or CollisionObject.REMOVE): add or remove box
+
+        Returns
+        -------
+            box (moveit_msgs/CollisionObject) a message about the box
+
+        """
+        bottle = CollisionObject()
+        bottle.id = name
+        bottle.header.frame_id = self.frame
+
+        box_pose = Pose()
+        box_pose.position.x, box_pose.position.y, box_pose.position.z = pos
+        box_pose.orientation.w = 1.0
+
+        box = SolidPrimitive()
+        box.type = SolidPrimitive.BOX
+        box.dimensions = size
+
+        cylinder = SolidPrimitive()
+        cylinder.type = SolidPrimitive.CYLINDER
+        height = 0.34
+        radius = 0.085/2
+        cylinder.dimensions = [height, radius]
+
+        cylinder_pose = Pose()
+        cylinder_pose.position.x, cylinder_pose.position.y, cylinder_pose.position.z = pos
+        offset_box_to_cyl = 0.02 # dist from center of box to cylinder
+        cylinder_pose.position.y = cylinder_pose.position.y + offset_box_to_cyl + radius
+        offset_table_to_box = 0.102 # dist from table to center of box
+        cylinder_pose.position.z = cylinder_pose.position.z + height/2 - offset_table_to_box
+        cylinder_pose.orientation.w = 1.0
+        
+        bottle.primitives.append(box)
+        bottle.primitives.append(cylinder)
+        bottle.primitive_poses.append(box_pose)
+        bottle.primitive_poses.append(cylinder_pose)
+        bottle.operation = operation
+        return bottle
+
+    def make_cup(self, name, pos, size, operation):
+        """
+        Build a box Collision Object based on the parameters.
+
+        Args:
+        ----
+        name (string): unique id of the created box
+        pos (float[3]): x, y, z position of the center of the box in meters
+        size (float[3]): x, y, z size of the box in meters
+        operation (CollisionObject.ADD or CollisionObject.REMOVE): add or remove box
+
+        Returns
+        -------
+            box (moveit_msgs/CollisionObject) a message about the box
+
+        """
+        cup = CollisionObject()
+        cup.id = name
+        cup.header.frame_id = self.frame
+
+        cylinder = SolidPrimitive()
+        cylinder.type = SolidPrimitive.CYLINDER
+        height = 0.09
+        radius = 0.09/2
+        cylinder.dimensions = [height, radius]
+
+        cylinder_pose = Pose()
+        cylinder_pose.position.x, cylinder_pose.position.y, cylinder_pose.position.z = pos
+        cylinder_pose.orientation.w = 1.0
+        
+        cup.primitives.append(cylinder)
+        cup.primitive_poses.append(cylinder_pose)
+        cup.operation = operation
+        return cup
+
     def add_box(self, name, pos, size):
         """
         Add a box to the planning scene.
@@ -79,7 +163,39 @@ class PlanningScene:
         scene.world.collision_objects.append(self.make_box(name, pos, size, CollisionObject.ADD))
         self.ps.publish(scene)
 
-    def remove_box(self, name):
+    def add_bottle(self, name, pos, size):
+        """
+        Add a box to the planning scene.
+
+        Args:
+        ----
+        name (string): unique id of the box
+        pos (float[3]): x, y, z position of the center of the box in meters
+        size (float[3]): x, y, z size of the box in meters
+
+        """
+        scene = PS()
+        scene.is_diff = True
+        scene.world.collision_objects.append(self.make_bottle(name, pos, size, CollisionObject.ADD))
+        self.ps.publish(scene)
+
+    def add_cup(self, name, pos, size):
+        """
+        Add a box to the planning scene.
+
+        Args:
+        ----
+        name (string): unique id of the box
+        pos (float[3]): x, y, z position of the center of the box in meters
+        size (float[3]): x, y, z size of the box in meters
+
+        """
+        scene = PS()
+        scene.is_diff = True
+        scene.world.collision_objects.append(self.make_cup(name, pos, size, CollisionObject.ADD))
+        self.ps.publish(scene)
+
+    def remove_box(self, name): # remove bottle
         """
         Remove a box from the planning scene.
 
@@ -151,7 +267,7 @@ class PlanningScene:
         scene.robot_state.attached_collision_objects.append(box)
         self.ps.publish(scene)
 
-    def load(self, obj):
+    def load(self, obj_dict):
         """
         Load a set of boxes into the planning scene from a dictionary.
 
@@ -160,5 +276,10 @@ class PlanningScene:
         obj (dict[]): 'name' (string), 'position' (float[3]), 'size' (float[3]): dictionary
 
         """
-        for box in obj:
-            self.add_box(box['name'], box['position'], box['size'])
+        for obj in obj_dict:
+            if obj['type'] == 'box':
+                self.add_box(obj['name'], obj['position'], obj['size'])
+            elif obj['type'] == 'bottle':
+                self.add_bottle(obj['name'], obj['position'], obj['size'])
+            elif obj['type'] == 'cup':
+                self.add_cup(obj['name'], obj['position'], obj['size'])

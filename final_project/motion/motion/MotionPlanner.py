@@ -67,7 +67,7 @@ class MotionPlanner():
         self.cartreq.waypoints = waypoints  # list
         self.cartreq.max_step = 0.01
         # BEGIN_CITATION [6]
-        self.cartreq.max_velocity_scaling_factor = 0.1
+        self.cartreq.max_velocity_scaling_factor = 0.2
         self.cartreq.max_acceleration_scaling_factor = 0.1
         self.cartreq.jump_threshold = 0.0
         self.cartreq.avoid_collisions = True
@@ -128,7 +128,7 @@ class MotionPlanner():
 
         return self._client.send_goal_async(goal)
 
-    def plan_pose(self, start_config: JointState, goal_config: PoseStamped, parallel: bool, pouring: bool=False, execute_later: bool=True):
+    def plan_pose(self, start_config: JointState, goal_config: PoseStamped, parallel: bool, speed: float=0.1, pouring: bool=False, execute_later: bool=True):
         """
         Plan a path from a starting pose to a goal pose.
 
@@ -143,7 +143,7 @@ class MotionPlanner():
         goal.request.group_name = 'fer_manipulator'
         # BEGIN_CITATION [6]
         goal.request.start_state.is_diff = True
-        goal.request.max_velocity_scaling_factor = 0.1
+        goal.request.max_velocity_scaling_factor = speed
         goal.request.max_acceleration_scaling_factor = 0.1
         # END_CITATION
         if start_config is not None:
@@ -195,8 +195,8 @@ class MotionPlanner():
                 link_name = 'fer_hand_tcp',
                 orientation=goal_config.pose.orientation,
                 absolute_x_axis_tolerance = 2*np.pi,
-                absolute_y_axis_tolerance = np.pi/2,
-                absolute_z_axis_tolerance = np.pi/2,
+                absolute_y_axis_tolerance = np.pi/4,
+                absolute_z_axis_tolerance = np.pi/4,
                 weight = 1.0
             )
             poc.header.frame_id = goal_config.header.frame_id
