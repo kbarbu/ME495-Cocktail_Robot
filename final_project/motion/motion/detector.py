@@ -18,6 +18,8 @@ import numpy as np
 import pyrealsense2 as rs
 from ultralytics import YOLO
 
+from ament_index_python.packages import get_package_share_directory
+
 HERE = Path(__file__).parent
 # blue painter's tape, HSV (low, high)
 BLUE = ((95, 70, 50), (130, 255, 255))
@@ -96,8 +98,8 @@ def _median_xyz(points):
 class Detector:
     def __init__(self, weights=None, calibration=None, conf=0.65, show=False):
         """weights / calibration: file paths; default is best.pt and calibration.json next to this file."""
-        weights = Path(weights) if weights else HERE / "best.pt"
-        calibration = Path(calibration) if calibration else HERE / "calibration.json"
+        weights = Path(weights) if weights else HERE / "models" / "best.pt"
+        calibration = Path(calibration) if calibration else HERE / "models" / "calibration.json"
         self.model = YOLO(str(weights))
         # camera -> base from calibration
         self.Tbc = np.array(json.loads(calibration.read_text())["Tbc"])
@@ -170,7 +172,7 @@ class Detector:
             cv.waitKey(1)
         return out
 
-    def get_positions(self, seconds=1.0, min_samples=MIN_SAMPLES):
+    def get_positions(self, seconds=15.0, min_samples=MIN_SAMPLES):
         """
         Watch for `seconds`, then return {name: (x, y, z)} in the base frame, in meters.
         Each position is the median over all frames. Objects seen in fewer than

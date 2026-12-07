@@ -11,9 +11,9 @@ class Pour():
         """Initialize class with a ROS node and set up clients."""
         self.node = node
 
-        self.node.declare_parameter('x_offset', -0.1)
-        self.node.declare_parameter('y_offset', -0.2)
-        self.node.declare_parameter('z_offset', 0.27)
+        self.node.declare_parameter('x_offset', -0.079)
+        self.node.declare_parameter('y_offset', -0.195)
+        self.node.declare_parameter('z_offset', 0.2932)
 
         self.x_offset = self.node.get_parameter('x_offset').value
         self.y_offset = self.node.get_parameter('y_offset').value

@@ -51,6 +51,7 @@ from copy import deepcopy
 from action_msgs.msg import GoalStatus
 from control_msgs.action import GripperCommand
 from geometry_msgs.msg import PoseStamped
+from motion.detector import Detector
 from motion.MotionPlanner import MotionPlanner
 from motion.PlanningScene import PlanningScene
 from motion.pour import Pour
@@ -81,6 +82,9 @@ class PourNode(Node):
         self.scene = PlanningScene(self)
         self.pour = Pour(self)
         self.grasp_client = ActionClient(self, Grasp, '/fer_gripper/grasp')
+        self.det = Detector(show=True)
+        self.positions = self.det.get_positions()
+        self.get_logger().info(f"POSITIONS: {self.positions}")
 
         # Gripper action client.
         self.declare_parameter('gripper_action', '/fer_gripper/gripper_action')
@@ -118,6 +122,13 @@ class PourNode(Node):
         self.declare_parameter('bottle_id', 'pick_bottle') # TODO: double check pick_bottle / pick_object
         # self.declare_parameter('bottle_position', [0.477, 0.3, 0.083]) # from vision
         table_width = 0.01905
+        self.declare_parameter('bottle_x_offset', 0.02556)
+        self.bottle_x_offset = self.get_parameter('bottle_x_offset').value
+        self.declare_parameter('bottle_y_offset', 0.02556)
+        self.bottle_y_offset = self.get_parameter('bottle_y_offset').value
+        self.declare_parameter('bottle_z_offset', 0.015)
+        self.bottle_z_offset = self.get_parameter('bottle_z_offset').value
+
         self.declare_parameter('bottle_position', [0.477, 0.3, 0.102+table_width]) # from vision
         self.declare_parameter('bottle_size', [0.0508, 0.0508, 0.0508])
         self.declare_parameter('bottle_offset', [0.0, 0.0, 0.0])
@@ -125,7 +136,11 @@ class PourNode(Node):
             'bottle_touch_links', ['fer_hand', 'fer_leftfinger', 'fer_rightfinger'])
 
         self.bottle_id = self.get_parameter('bottle_id').value
-        self.bottle_position = self.get_parameter('bottle_position').value
+        # self.bottle_position = self.get_parameter('bottle_position').value
+        self.bottle_position = list(self.positions['Bottle_1'])
+        self.bottle_position[0] = self.bottle_position[0] - self.bottle_x_offset # offset x for vision
+        self.bottle_position[1] = self.bottle_position[1] + self.bottle_y_offset # offset y for vision
+        self.bottle_position[2] = self.bottle_position[2] - self.bottle_z_offset # offset z for vision
         self.bottle_size = self.get_parameter('bottle_size').value # TODO: planning scene is not reading in size
         self.bottle_offset = self.get_parameter('bottle_offset').value
         self.bottle_touch_links = self.get_parameter('bottle_touch_links').value
@@ -139,6 +154,7 @@ class PourNode(Node):
 
         self.cup_id = self.get_parameter('cup_id').value
         self.cup_position = self.get_parameter('cup_position').value
+        # self.cup_position = list(self.positions['Cup'])
         self.cup_size = self.get_parameter('cup_size').value
         self.cup_offset = self.get_parameter('cup_offset').value
         self.cup_touch_links = self.get_parameter('cup_touch_links').value
@@ -161,16 +177,21 @@ class PourNode(Node):
         # its own callback group so that it never blocks the callbacks it is
         # waiting for, which all live in the node's default group.
         self.pick_group = MutuallyExclusiveCallbackGroup()
-        self.bottle_set_service = self.create_service(Trigger, 'bottle_set', self.bottle_set_callback,
+        self.bottle_set_service = self.create_service(Trigger, 'set_bottle', self.set_bottle_callback,
                                                 callback_group=self.pick_group)
         self.pick_bottle_service = self.create_service(Trigger, 'pick_bottle', self.pick_bottle_callback,
                                                 callback_group=self.pick_group)
-        self.pour_set_service = self.create_service(Trigger, 'pour_set', self.pour_set_callback,
+        self.pour_set_service = self.create_service(Trigger, 'set_pour', self.set_pour_callback,
                                                 callback_group=self.pick_group)
         self.pour_service = self.create_service(Trigger, 'pour', self.pour_callback,
                                                 callback_group=self.pick_group)
         self.place_bottle_service = self.create_service(Trigger, 'place_bottle', self.place_bottle_callback,
                                                 callback_group=self.pick_group)
+
+        self.place_bottle_service = self.create_service(Trigger, 'make_drink', self.make_drink_callback,
+                                                callback_group=self.pick_group)
+
+        # add service to just update positions
 
 
     # ------------------------------------------------------------------
@@ -373,7 +394,7 @@ class PourNode(Node):
         goal = Grasp.Goal()
         goal.width = 0.04
         goal.speed = 0.05
-        goal.force = 40.0
+        goal.force = 70.0
         goal.epsilon.inner = 0.01
         goal.epsilon.outer = 0.01
 
@@ -677,7 +698,7 @@ class PourNode(Node):
 
         return True, 'Bottle placed.'
 
-    async def bottle_set_callback(self, request, response):
+    async def set_bottle_callback(self, request, response):
         """
         Handle a request to perform the pick-and-place task.
 
@@ -735,7 +756,7 @@ class PourNode(Node):
         response.message = message
         return response
 
-    async def pour_set_callback(self, request, response):
+    async def set_pour_callback(self, request, response):
         """
         Handle a request to perform the pick-and-place task.
 
@@ -810,6 +831,35 @@ class PourNode(Node):
         """
         try:
             success, message = await self.run_place_bottle()
+        except Exception as err:  # report the problem rather than leave the caller hanging
+            self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
+            success, message = False, f'Unexpected error: {err}'
+
+        if success:
+            self.get_logger().info(message)
+        else:
+            self.get_logger().error(message)
+
+        response.success = success
+        response.message = message
+        return response
+
+    async def make_drink_callback(self, request, response):
+        """
+        Handle a request to perform the pick-and-place task.
+
+        Args
+        ----
+            request (Trigger.Request): Incoming request to start the task.
+            response (Trigger.Response): Response to populate with the result.
+
+        Returns
+        -------
+            Trigger.Response: Indicates whether the requested operations succeeded.
+
+        """
+        try:
+            success, message = await self.set_bottle_callback()
         except Exception as err:  # report the problem rather than leave the caller hanging
             self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
             success, message = False, f'Unexpected error: {err}'
