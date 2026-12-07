@@ -41,9 +41,10 @@ Our vision code needs some extra pip packages. We install them into a separate R
    PREFIX=$(ros2 pkg prefix py_venv) && PYTHONUSERBASE=$PREFIX pip3 install --user --break-system-packages -r <path-to-this-repo>/requirements.txt
    ```
 
-3. Build the project workspace for this repo:
+3. Build the project workspace for this repo where `hw3-group` is the name of your other workspace running this repo:
 
    ```bash
+   cd ~/ws/hw3-group
    source ~/ws/py/install/setup.bash
    colcon build
    ```
