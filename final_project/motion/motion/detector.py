@@ -27,6 +27,8 @@ BLUE = ((95, 70, 50), (130, 255, 255))
 BOTTLE_SPACING = 0.10
 # frames an object must be seen in to be reported
 MIN_SAMPLES = 10
+# how far edge points may stray from the fitted rim ellipse (fraction of its radius)
+MAX_RESIDUAL = 0.15
 
 
 def median_depth(depth_m, u, v, half=5):
@@ -56,8 +58,27 @@ def tape_center(img, x1, y1, x2, y2):
     return (rect[0] + rect[2] // 2, rect[1] + rect[3] // 2), rect
 
 
-def cup_rim(img, x1, y1, x2, y2):
-    """Ellipse ((u, v), (axis1, axis2), angle) of the cup's rim in full-image pixels, or None."""
+def _norm(ell):
+    """Make axis 1 the long one, so the axes and angle do not swap between frames."""
+    (cx, cy), (a, b), ang = ell
+    if a < b:
+        a, b, ang = b, a, ang + 90
+    return (cx, cy), (a, b), ang % 180
+
+
+def ellipse_residual(pts, ell):
+    """Mean distance of edge points from the ellipse, as a fraction of its radius. 0 = perfect."""
+    (cx, cy), (a, b), ang = ell
+    t = np.deg2rad(ang)
+    d = pts.reshape(-1, 2).astype(np.float32) - (cx, cy)
+    xr = d[:, 0] * np.cos(t) + d[:, 1] * np.sin(t)
+    yr = -d[:, 0] * np.sin(t) + d[:, 1] * np.cos(t)
+    return float(np.mean(np.abs(np.sqrt((xr / (a / 2)) ** 2 + (yr / (b / 2)) ** 2) - 1)))
+
+
+def cup_rim(img, x1, y1, x2, y2, prev=None):
+    """Best-fitting rim ellipse ((u, v), (axis1, axis2), angle) in full-image pixels, or None.
+    Prefers one near `prev` (last frame's rim) so it does not switch between contours."""
     x1, y1, x2, y2 = max(int(x1), 0), max(int(y1), 0), int(x2), int(y2)
     bw = x2 - x1
     # the rim is in the upper half of the box
@@ -71,28 +92,90 @@ def cup_rim(img, x1, y1, x2, y2):
     for c in cs:
         if len(c) < 20:
             continue
-        (cx, cy), (a, b), ang = cv.fitEllipse(c)
-        major, minor = max(a, b), min(a, b)
-        if not 0.6 * bw < major < 1.05 * bw or minor / major < 0.25:
+        ell = _norm(cv.fitEllipse(c))
+        (cx, cy), (a, b), ang = ell
+        if not 0.6 * bw < a < 1.05 * bw or b / a < 0.25:
             continue   # wrong size or too flat to be the rim
         if not (0 <= cx < roi.shape[1] and 0 <= cy < roi.shape[0]):
             continue
-        if best is None or len(c) > best[0]:
-            best = (len(c), ((cx + x1, cy + y1), (a, b), ang))
+        score = ellipse_residual(c, ell)
+        if score > MAX_RESIDUAL:
+            continue   # edge points do not follow an ellipse: not the rim
+        full = ((cx + x1, cy + y1), (a, b), ang)
+        if prev is not None:   # stay with the rim we were already tracking
+            score += np.hypot(full[0][0] - prev[0][0], full[0][1] - prev[0][1]) / bw
+        if best is None or score < best[0]:
+            best = (score, full)
     return None if best is None else best[1]
 
 
+class RimTracker:
+    """Keeps the last good rim and smooths it, so one bad frame does not make it jump."""
+
+    def __init__(self, alpha=0.25, max_missed=15):
+        # lower alpha = steadier but slower to follow
+        self.alpha, self.max_missed = alpha, max_missed
+        self.state, self.missed = None, 0
+
+    def update(self, img, box):
+        meas = cup_rim(img, *box, prev=self.state)
+        if meas is None:
+            # hold the last rim for a few frames
+            self.missed += 1
+            if self.missed > self.max_missed:
+                self.state = None
+            return self.state
+        self.missed = 0
+        s, k = self.state, self.alpha
+        if s is None or np.hypot(meas[0][0] - s[0][0], meas[0][1] - s[0][1]) > 0.5 * (box[2] - box[0]):
+            # first sighting, or the cup really moved
+            self.state = meas
+        else:
+            dang = (meas[2] - s[2] + 90) % 180 - 90
+            self.state = ((s[0][0] + k * (meas[0][0] - s[0][0]), s[0][1] + k * (meas[0][1] - s[0][1])),
+                          (s[1][0] + k * (meas[1][0] - s[1][0]), s[1][1] + k * (meas[1][1] - s[1][1])),
+                          (s[2] + k * dang) % 180)
+        return self.state
+
+
 def rim_depth(depth_m, ellipse):
-    """Median depth (m) along the rim outline. The rim is solid, the clear cup is not. 0.0 if none."""
+    """
+    Depth (m) at the center of the rim, or 0.0. The rim is solid but the clear cup is not, so
+    a plane is fitted through the depths in a thin band along the rim outline and read at the
+    center. That way it does not matter which parts of the rim happen to have depth this frame
+    (the near edge of the rim is closer than the far edge, so a plain median would shift).
+    """
     (u, v), (a, b), ang = ellipse
-    pts = cv.ellipse2Poly((int(u), int(v)), (int(a / 2), int(b / 2)), int(ang), 0, 360, 10)
     hh, ww = depth_m.shape
-    vals = [depth_m[py, px] for px, py in pts if 0 <= px < ww and 0 <= py < hh and depth_m[py, px] > 0]
-    return float(np.median(vals)) if len(vals) >= 5 else 0.0
+    pts = []
+    for s in (0.9, 1.0, 1.1):   # outlines just inside, on, and just outside the rim
+        pts += cv.ellipse2Poly((int(u), int(v)), (int(a * s / 2), int(b * s / 2)),
+                               int(ang), 0, 360, 5).tolist()
+    uv = np.array([p for p in pts if 0 <= p[0] < ww and 0 <= p[1] < hh])
+    if len(uv) == 0:
+        return 0.0
+    z = depth_m[uv[:, 1], uv[:, 0]]
+    ok = z > 0
+    uv, z = uv[ok], z[ok]
+    if len(z) < 12:
+        return 0.0
+    A = np.column_stack([uv[:, 0] - u, uv[:, 1] - v, np.ones(len(z))])   # z = p*du + q*dv + c
+    keep = np.abs(z - np.median(z)) < 0.03    # drop what is far off (background through the cup)
+    for _ in range(3):   # refit without the points that do not sit on the plane
+        if keep.sum() < 12:
+            return 0.0
+        coef = np.linalg.lstsq(A[keep], z[keep], rcond=None)[0]
+        res = np.abs(A @ coef - z)
+        keep = res < max(0.004, 2.5 * np.median(res[keep]))
+    return float(coef[2])   # the plane's depth at the rim center
 
 
-def _median_xyz(points):
-    return tuple(float(v) for v in np.median(np.array(points), axis=0))
+def _robust_xyz(points, trim=0.2):
+    """Per-axis mean after dropping the lowest and highest `trim` fraction of the samples.
+    Steadier than a median (which snaps to the sensor's 1 mm steps) and still ignores outliers."""
+    a = np.sort(np.array(points), axis=0)
+    k = int(len(a) * trim)
+    return tuple(float(v) for v in a[k:len(a) - k].mean(axis=0))
 
 
 class Detector:
@@ -105,6 +188,10 @@ class Detector:
         self.Tbc = np.array(json.loads(calibration.read_text())["Tbc"])
         self.conf = conf
         self.show = show
+        self.rim_tracker = RimTracker()
+        # RealSense depth filters: smooth each pixel's depth over space and over recent frames
+        self.spatial = rs.spatial_filter()
+        self.temporal = rs.temporal_filter()
 
         self.pipe = rs.pipeline()
         config = rs.config()
@@ -125,6 +212,7 @@ class Detector:
         color, depth = aligned.get_color_frame(), aligned.get_depth_frame()
         if not color or not depth:
             return []
+        depth = self.temporal.process(self.spatial.process(depth))
         img = np.asanyarray(color.get_data())
         depth_m = np.asanyarray(depth.get_data()) * self.depth_scale
         intr = color.profile.as_video_stream_profile().intrinsics
@@ -145,7 +233,7 @@ class Detector:
                 if self.show:
                     cv.rectangle(annotated, (tx, ty), (tx + tw, ty + th), (0, 255, 0), 2)
             elif name == "Cup":
-                rim = cup_rim(img, x1, y1, x2, y2)
+                rim = self.rim_tracker.update(img, (x1, y1, x2, y2))
                 if rim is None:
                     continue
                 u = int(np.clip(rim[0][0], 0, w - 1))
@@ -178,6 +266,8 @@ class Detector:
         Each position is the median over all frames. Objects seen in fewer than
         `min_samples` frames are left out. Bottles are Bottle_1, Bottle_2, ... by increasing x.
         """
+        # start each call fresh, in case the cup was moved since the last one
+        self.rim_tracker = RimTracker()
         samples = []
         end = time.monotonic() + seconds
         while time.monotonic() < end:
@@ -191,7 +281,7 @@ class Detector:
         for name, pts in by_name.items():
             if name != "Bottle":
                 if len(pts) >= min_samples:
-                    result[name] = _median_xyz(pts)
+                    result[name] = _robust_xyz(pts)
                 continue
             # split into bottles wherever x jumps by > BOTTLE_SPACING
             pts.sort(key=lambda p: p[0])
@@ -203,7 +293,7 @@ class Detector:
                     groups[-1].append(p)
             groups = [g for g in groups if len(g) >= min_samples]
             for i, g in enumerate(groups, 1):
-                result[f"Bottle_{i}"] = _median_xyz(g)
+                result[f"Bottle_{i}"] = _robust_xyz(g)
         return result
 
 
@@ -222,7 +312,7 @@ if __name__ == "__main__":
     det = Detector(show=True)
     try:
         while True:
-            print({k: tuple(round(v, 3) for v in p) for k, p in det.get_positions(1.0).items()})
+            print({k: tuple(round(v, 4) for v in p) for k, p in det.get_positions(1.0).items()})
     except KeyboardInterrupt:
         pass
     finally:
