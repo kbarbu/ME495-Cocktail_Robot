@@ -13,6 +13,7 @@ setup(
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
         ('share/' + package_name + '/launch', glob('launch/*.launch.xml')),
+        ('share/' + package_name, ['motion/best.pt', 'motion/calibration.json']),
     ],
     package_data={'': ['py.typed']},
     install_requires=['setuptools'],
