@@ -45,7 +45,6 @@ Our vision code needs some extra pip packages. We install them into a separate R
 
    ```bash
    source ~/ws/py/install/setup.bash
-   cd ~/ws/hw3-group
    colcon build
    ```
 
