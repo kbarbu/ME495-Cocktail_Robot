@@ -26,7 +26,7 @@ BLUE = ((95, 70, 50), (130, 255, 255))
 # m: bottles further apart than this in x are different bottles
 BOTTLE_SPACING = 0.10
 # frames an object must be seen in to be reported
-MIN_SAMPLES = 10
+MIN_SAMPLES = 20
 # how far edge points may stray from the fitted rim ellipse (fraction of its radius)
 MAX_RESIDUAL = 0.15
 
