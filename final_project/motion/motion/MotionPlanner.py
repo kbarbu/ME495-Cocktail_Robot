@@ -49,7 +49,7 @@ class MotionPlanner():
         # END_CITATION
         return self._cli_traj.send_goal_async(goal)
 
-    def plan_cartesian(self, waypoints, start_config: JointState, execute_later: bool):
+    def plan_cartesian(self, waypoints, start_config: JointState, speed, execute_later: bool):
         """
         Plan a cartesian path through waypoints.
 
@@ -67,7 +67,7 @@ class MotionPlanner():
         self.cartreq.waypoints = waypoints  # list
         self.cartreq.max_step = 0.01
         # BEGIN_CITATION [6]
-        self.cartreq.max_velocity_scaling_factor = 0.2
+        self.cartreq.max_velocity_scaling_factor = speed
         self.cartreq.max_acceleration_scaling_factor = 0.1
         self.cartreq.jump_threshold = 0.0
         self.cartreq.avoid_collisions = True
@@ -195,9 +195,9 @@ class MotionPlanner():
                 link_name = 'fer_hand_tcp',
                 orientation=goal_config.pose.orientation,
                 absolute_x_axis_tolerance = 2*np.pi,
-                absolute_y_axis_tolerance = np.pi/4,
-                absolute_z_axis_tolerance = np.pi/4,
-                weight = 100.0
+                absolute_y_axis_tolerance = np.pi/3,
+                absolute_z_axis_tolerance = np.pi/3,
+                weight = 10000.0
             )
             poc.header.frame_id = goal_config.header.frame_id
             path_constraint.orientation_constraints.append(poc)

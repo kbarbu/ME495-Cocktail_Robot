@@ -140,6 +140,7 @@ class PlanningScene:
 
         cylinder_pose = Pose()
         cylinder_pose.position.x, cylinder_pose.position.y, cylinder_pose.position.z = pos
+        cylinder_pose.position.z = cylinder_pose.position.z - height/2
         cylinder_pose.orientation.w = 1.0
         
         cup.primitives.append(cylinder)
