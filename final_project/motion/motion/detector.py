@@ -1,16 +1,20 @@
 """
 detector.py: find the cup and bottles with the RealSense + YOLO and return their
-positions in the robot BASE frame (meters).
+positions in the robot BASE frame in meters.
 
     from motion.detector import Detector
 
     det = Detector()
     positions = det.get_positions()
-    # {"Cup": (0.47, 0.10, 0.08), "Bottle_1": (0.28, 0.42, 0.13), ...}
+    # {"Cup": (0.47, 0.10, 0.08), "Bottle_Pink": (0.28, 0.42, 0.13), "Bottle_Red": ..., ...}
     det.close()
+
+Bottles are named by the color of the tape band at the bottom: Bottle_Pink, Bottle_Yellow,
+Bottle_Red, Bottle_Blue, and Bottle_Gray.
 """
 import json
 import time
+from collections import Counter
 from pathlib import Path
 
 import cv2 as cv
@@ -23,6 +27,21 @@ from ament_index_python.packages import get_package_share_directory
 HERE = Path(__file__).parent
 # blue painter's tape, HSV (low, high)
 BLUE = ((95, 70, 50), (130, 255, 255))
+# Tape band at the bottom of each bottle
+# OpenCV HSV (hue 0-179, sat 0-255, val 0-255), low and high.
+# Pink (H 177-178  S 140-165  V 180-200)
+# Red (H 1-4  S 180-220  V 150-175)
+# Yellow (H 31-32  S 105-120  V 140-165)
+# Blue (H 106-110  S 150-175  V 105-130)
+# Gray has no range: a bottle with no band is Gray.
+BAND_COLORS = {
+    "Pink": ((168, 100, 120), (179, 255, 255)),
+    "Red": ((0, 120, 100), (9, 255, 255)),
+    "Yellow": ((22, 70, 100), (42, 255, 255)),
+    "Blue": ((100, 100, 50), (125, 255, 255)),
+}
+# The band is in the bottom part of the bottle's box:
+BAND_TOP, BAND_BOTTOM = 0.20, 0.01
 # m: bottles further apart than this in x are different bottles
 BOTTLE_SPACING = 0.10
 # frames an object must be seen in to be reported
@@ -39,18 +58,21 @@ def median_depth(depth_m, u, v, half=5):
 
 
 def tape_center(img, x1, y1, x2, y2):
-    """Center (u, v) and rect (x, y, w, h) of the biggest block-shaped blue patch in the box, or None."""
-    x1, y1 = max(int(x1), 0), max(int(y1), 0)
+    """Center (u, v) and rect (x, y, w, h) of the blue tape in the YOLO box, or None."""
+    x1 = max(int(x1), 0)
+    y1 = max(int(y1), 0)
     hsv = cv.cvtColor(img[y1:int(y2), x1:int(x2)], cv.COLOR_BGR2HSV)
     mask = cv.inRange(hsv, np.array(BLUE[0]), np.array(BLUE[1]))
     mask = cv.morphologyEx(mask, cv.MORPH_OPEN, np.ones((3, 3), np.uint8))
     cs, _ = cv.findContours(mask, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE)
     best = None
-    # tape face is 1.5 x 1 in: wider than tall, and mostly filled
+    # tape face is 1 x 0.75 in: wider than tall
+    # for collar 1 use 1.1 < w / h < 2.2
+    # for collar 2 use 1.5 < w / h < 2.7
     for c in cs:
         x, y, w, h = cv.boundingRect(c)
-        if w * h > 100 and 1.1 < w / h < 2.2 and cv.contourArea(c) > 0.7 * w * h \
-                and (best is None or w * h > best[2] * best[3]):
+        if (w * h > 100) and (1.5 < w / h < 2.7) and (cv.contourArea(c) > 0.7 * w * h) and \
+            (best is None or w * h > best[2] * best[3]):
             best = (x, y, w, h)
     if best is None:
         return None
@@ -58,7 +80,29 @@ def tape_center(img, x1, y1, x2, y2):
     return (rect[0] + rect[2] // 2, rect[1] + rect[3] // 2), rect
 
 
-def _norm(ell):
+def band_color(img, x1, y1, x2, y2):
+    """Color name of the tape band at the bottom of a bottle's box: a BAND_COLORS key, or "Gray"
+    when no colored band is found. A band is a wide, thin strip of one color, so the square
+    blue block tape higher up is not mistaken for it."""
+    x1, y1, x2, y2 = max(int(x1), 0), max(int(y1), 0), int(x2), int(y2)
+    bw, bh = x2 - x1, y2 - y1
+    roi = img[max(int(y2 - BAND_TOP * bh), 0):max(int(y2 - BAND_BOTTOM * bh), 0), x1:x2]
+    if roi.size == 0:
+        return "Gray"
+    hsv = cv.cvtColor(roi, cv.COLOR_BGR2HSV)
+    best, best_area = "Gray", 0
+    for name, (lo, hi) in BAND_COLORS.items():
+        mask = cv.inRange(hsv, np.array(lo), np.array(hi))
+        mask = cv.morphologyEx(mask, cv.MORPH_CLOSE, np.ones((1, 9), np.uint8))   # bridge gaps in the band
+        n, _, stats, _ = cv.connectedComponentsWithStats(mask)
+        for i in range(1, n):
+            x, y, w, h, area = stats[i]
+            if w >= 0.45 * bw and w >= 2 * h and area > best_area:
+                best, best_area = name, area
+    return best
+
+
+def norm(ell):
     """Make axis 1 the long one, so the axes and angle do not swap between frames."""
     (cx, cy), (a, b), ang = ell
     if a < b:
@@ -92,17 +136,20 @@ def cup_rim(img, x1, y1, x2, y2, prev=None):
     for c in cs:
         if len(c) < 20:
             continue
-        ell = _norm(cv.fitEllipse(c))
+        ell = norm(cv.fitEllipse(c))
         (cx, cy), (a, b), ang = ell
+        # wrong size or too flat to be the rim
         if not 0.6 * bw < a < 1.05 * bw or b / a < 0.25:
-            continue   # wrong size or too flat to be the rim
+            continue
         if not (0 <= cx < roi.shape[1] and 0 <= cy < roi.shape[0]):
             continue
         score = ellipse_residual(c, ell)
+        # edge points do not follow an ellipse: not the rim
         if score > MAX_RESIDUAL:
-            continue   # edge points do not follow an ellipse: not the rim
+            continue
         full = ((cx + x1, cy + y1), (a, b), ang)
-        if prev is not None:   # stay with the rim we were already tracking
+        # stay with the rim we were already tracking
+        if prev is not None:
             score += np.hypot(full[0][0] - prev[0][0], full[0][1] - prev[0][1]) / bw
         if best is None or score < best[0]:
             best = (score, full)
@@ -112,10 +159,12 @@ def cup_rim(img, x1, y1, x2, y2, prev=None):
 class RimTracker:
     """Keeps the last good rim and smooths it, so one bad frame does not make it jump."""
 
-    def __init__(self, alpha=0.25, max_missed=15):
+    def __init__(self, alpha=0.15, max_missed=15):
         # lower alpha = steadier but slower to follow
-        self.alpha, self.max_missed = alpha, max_missed
-        self.state, self.missed = None, 0
+        self.alpha = alpha
+        self.max_missed = max_missed
+        self.state = None
+        self.missed = 0
 
     def update(self, img, box):
         meas = cup_rim(img, *box, prev=self.state)
@@ -128,7 +177,7 @@ class RimTracker:
         self.missed = 0
         s, k = self.state, self.alpha
         if s is None or np.hypot(meas[0][0] - s[0][0], meas[0][1] - s[0][1]) > 0.5 * (box[2] - box[0]):
-            # first sighting, or the cup really moved
+            # first sighting, or the cup moved
             self.state = meas
         else:
             dang = (meas[2] - s[2] + 90) % 180 - 90
@@ -148,7 +197,8 @@ def rim_depth(depth_m, ellipse):
     (u, v), (a, b), ang = ellipse
     hh, ww = depth_m.shape
     pts = []
-    for s in (0.9, 1.0, 1.1):   # outlines just inside, on, and just outside the rim
+    # outlines just inside, on, and just outside the rim
+    for s in (0.9, 1.0, 1.1):
         pts += cv.ellipse2Poly((int(u), int(v)), (int(a * s / 2), int(b * s / 2)),
                                int(ang), 0, 360, 5).tolist()
     uv = np.array([p for p in pts if 0 <= p[0] < ww and 0 <= p[1] < hh])
@@ -159,18 +209,22 @@ def rim_depth(depth_m, ellipse):
     uv, z = uv[ok], z[ok]
     if len(z) < 12:
         return 0.0
-    A = np.column_stack([uv[:, 0] - u, uv[:, 1] - v, np.ones(len(z))])   # z = p*du + q*dv + c
-    keep = np.abs(z - np.median(z)) < 0.03    # drop what is far off (background through the cup)
-    for _ in range(3):   # refit without the points that do not sit on the plane
+    # z = p*du + q*dv + c
+    A = np.column_stack([uv[:, 0] - u, uv[:, 1] - v, np.ones(len(z))])
+    # drop what is far off (background through the cup)
+    keep = np.abs(z - np.median(z)) < 0.03
+    # refit without the points that do not sit on the plane
+    for _ in range(3):
         if keep.sum() < 12:
             return 0.0
         coef = np.linalg.lstsq(A[keep], z[keep], rcond=None)[0]
         res = np.abs(A @ coef - z)
         keep = res < max(0.004, 2.5 * np.median(res[keep]))
-    return float(coef[2])   # the plane's depth at the rim center
+    # the plane's depth at the rim center
+    return float(coef[2])   
 
 
-def _robust_xyz(points, trim=0.2):
+def robust_xyz(points, trim=0.3):
     """Per-axis mean after dropping the lowest and highest `trim` fraction of the samples.
     Steadier than a median (which snaps to the sensor's 1 mm steps) and still ignores outliers."""
     a = np.sort(np.array(points), axis=0)
@@ -180,7 +234,7 @@ def _robust_xyz(points, trim=0.2):
 
 class Detector:
     def __init__(self, weights=None, calibration=None, conf=0.65, show=False):
-        """weights / calibration: file paths; default is best.pt and calibration.json next to this file."""
+        """weights / calibration: file paths; default is best.pt and calibration.json."""
         weights = Path(weights) if weights else HERE / "models" / "best.pt"
         calibration = Path(calibration) if calibration else HERE / "models" / "calibration.json"
         self.model = YOLO(str(weights))
@@ -207,7 +261,7 @@ class Detector:
         cv.destroyAllWindows()
 
     def _one_frame(self):
-        """Detections in one frame: a list of (class name, xyz in base frame)."""
+        """Detections in one frame: a list of (class name, xyz in base frame, band color or None)."""
         aligned = self.align.process(self.pipe.wait_for_frames())
         color, depth = aligned.get_color_frame(), aligned.get_depth_frame()
         if not color or not depth:
@@ -225,13 +279,17 @@ class Detector:
             x1, y1, x2, y2 = box.tolist()
             name = self.model.names[int(c)]
             z = None
+            band = None
             if name == "Bottle":
                 found = tape_center(img, x1, y1, x2, y2)
                 if found is None:
                     continue
                 (u, v), (tx, ty, tw, th) = found
+                band = band_color(img, x1, y1, x2, y2)
                 if self.show:
                     cv.rectangle(annotated, (tx, ty), (tx + tw, ty + th), (0, 255, 0), 2)
+                    cv.putText(annotated, band, (int(x1), int(y2) + 16),
+                               cv.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 255), 1)
             elif name == "Cup":
                 rim = self.rim_tracker.update(img, (x1, y1, x2, y2))
                 if rim is None:
@@ -250,7 +308,7 @@ class Detector:
                 continue
             X, Y, Z = rs.rs2_deproject_pixel_to_point(intr, [u, v], z)
             xyz = (self.Tbc @ np.array([X, Y, Z, 1.0]))[:3]
-            out.append((name, xyz))
+            out.append((name, xyz, band))
             if self.show:
                 cv.circle(annotated, (u, v), 5, (0, 0, 255), -1)
                 cv.putText(annotated, "%.2f, %.2f, %.2f" % tuple(xyz), (u + 8, v + 4),
@@ -264,7 +322,7 @@ class Detector:
         """
         Watch for `seconds`, then return {name: (x, y, z)} in the base frame, in meters.
         Each position is the median over all frames. Objects seen in fewer than
-        `min_samples` frames are left out. Bottles are Bottle_1, Bottle_2, ... by increasing x.
+        `min_samples` frames are left out. Bottles are named by their band color (Bottle_Pink, ...).
         """
         # start each call fresh, in case the cup was moved since the last one
         self.rim_tracker = RimTracker()
@@ -273,35 +331,42 @@ class Detector:
         while time.monotonic() < end:
             samples += self._one_frame()
 
-        by_name = {}
-        for name, xyz in samples:
-            by_name.setdefault(name, []).append(xyz)
+        by_name, bottles = {}, []
+        for name, xyz, band in samples:
+            if name == "Bottle":
+                bottles.append((xyz, band))
+            else:
+                by_name.setdefault(name, []).append(xyz)
+        result = {n: robust_xyz(p) for n, p in by_name.items() if len(p) >= min_samples}
 
-        result = {}
-        for name, pts in by_name.items():
-            if name != "Bottle":
-                if len(pts) >= min_samples:
-                    result[name] = _robust_xyz(pts)
-                continue
-            # split into bottles wherever x jumps by > BOTTLE_SPACING
-            pts.sort(key=lambda p: p[0])
-            groups = [[pts[0]]]
-            for p in pts[1:]:
-                if p[0] - groups[-1][-1][0] > BOTTLE_SPACING:
-                    groups.append([p])
-                else:
-                    groups[-1].append(p)
-            groups = [g for g in groups if len(g) >= min_samples]
-            for i, g in enumerate(groups, 1):
-                result[f"Bottle_{i}"] = _robust_xyz(g)
+        # split the bottle detections into bottles wherever x jumps by > BOTTLE_SPACING
+        bottles.sort(key=lambda s: s[0][0])
+        groups = []
+        for s in bottles:
+            if groups and s[0][0] - groups[-1][-1][0][0] <= BOTTLE_SPACING:
+                groups[-1].append(s)
+            else:
+                groups.append([s])
+        groups = [g for g in groups if len(g) >= min_samples]
+
+        # name each bottle by the band color it was seen with most often (so a few misread frames
+        # do not matter), giving each color to only one bottle
+        votes = [Counter(band for _, band in g) for g in groups]
+        pairs = sorted(((n, gi, color) for gi, v in enumerate(votes) for color, n in v.items()),
+                       reverse=True)
+        label = {}
+        for n, gi, color in pairs:
+            if gi not in label and color not in label.values():
+                label[gi] = color
+        for gi, g in enumerate(groups):
+            color = label.get(gi, f"Unknown{gi + 1}")
+            result[f"Bottle_{color}"] = robust_xyz([p for p, _ in g])
         return result
 
 
 d = None
-
-
 def detect_objects(seconds=1.0):
-    """One-call version: opens the camera on first use, then returns the positions dict."""
+    """One-call version: opens the camera, then returns the positions dict."""
     global d
     if d is None:
         d = Detector()
