@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mocktail Menu</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,500&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --black: #0a0a0c;   /* shirt */
+      --denim: #233a5c;   /* jeans */
+      --denim-dark: #15233a;
+      --stitch: #d6a354;  /* jean stitching */
+      --white: #f6f5f1;
+      --faded: #b9c7dc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; padding: 20px 24px 84px;
+      display: flex; flex-direction: column; justify-content: center;
+      background: var(--black); color: var(--white);
+      font: 300 17px/1.5 "Jost", system-ui, sans-serif; text-align: center;
+    }
+    header svg { width: 104px; height: auto; }
+    h1 { font: 500 clamp(34px, 5vw, 52px)/1.15 "Bodoni Moda", Didot, Georgia, serif; margin: 6px 0 4px; }
+    header p { margin: 0 0 22px; color: var(--faded); font-size: 19px; }
+
+    .menu { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px;
+            width: 100%; max-width: 980px; margin: 0 auto; }
+    button {
+      display: flex; flex-direction: column; align-items: center; padding: 18px 16px 22px;
+      position: relative; border: 0; border-radius: 10px; cursor: pointer;
+      color: inherit; font: inherit; touch-action: manipulation;
+      background: var(--denim) repeating-linear-gradient(45deg,
+        rgba(255,255,255,.045) 0 1px, transparent 1px 4px);   /* denim weave */
+      transition: transform .15s, opacity .2s;
+    }
+    button::after {   /* stitched edge */
+      content: ""; position: absolute; inset: 7px; border: 2px dashed var(--stitch);
+      border-radius: 6px; pointer-events: none;
+    }
+    button:active { transform: scale(.98); }
+    button:focus-visible { outline: 3px solid var(--white); outline-offset: 4px; }
+    button:disabled { cursor: default; opacity: .35; }
+    button.chosen:disabled { opacity: 1; }
+
+    .picture { position: relative; display: block; width: 100%; aspect-ratio: 1;
+               overflow: hidden; border-radius: 4px; background: var(--denim-dark); }
+    .picture svg, .picture img { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .picture img { object-fit: cover; }
+    .name { font: 500 clamp(21px, 2.7vw, 28px)/1.2 "Bodoni Moda", Didot, Georgia, serif; margin: 14px 0 6px; }
+    .recipe { color: var(--faded); margin-bottom: 16px; }
+    .order { margin-top: auto; padding: 9px 20px; border-radius: 40px;
+             background: var(--white); color: var(--black); font-weight: 500; }
+
+    #status {
+      position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+      width: max-content; max-width: calc(100% - 32px); margin: 0; padding: 14px 28px;
+      border-radius: 40px; background: var(--white); color: var(--black);
+      font-size: 20px; font-weight: 500; box-shadow: 0 8px 30px #000;
+    }
+    #status:empty { display: none; }
+
+    @media (min-width: 641px) and (orientation: landscape) {
+      .picture { aspect-ratio: auto; height: 28vh; min-height: 150px; }   /* fits an iPad on its side */
+    }
+    @media (max-width: 640px) {
+      .menu { grid-template-columns: minmax(0, 340px); justify-content: center; }
+    }
+    @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+  </style>
+</head>
+<body>
+  <header>
+    <svg viewBox="0 0 120 56" aria-hidden="true">
+      <path d="M52 22 C36 10 18 4 8 6 C3 18 3 38 8 50 C18 52 36 46 52 34 Z" fill="#233a5c" stroke="#d6a354" stroke-width="2"/>
+      <path d="M68 22 C84 10 102 4 112 6 C117 18 117 38 112 50 C102 52 84 46 68 34 Z" fill="#233a5c" stroke="#d6a354" stroke-width="2"/>
+      <rect x="49" y="18" width="22" height="20" rx="6" fill="#15233a" stroke="#d6a354" stroke-width="2"/>
+    </svg>
+    <h1>Choose your mocktail</h1>
+    <p>Mixed for you by our robot bartender</p>
+  </header>
+
+  <main class="menu">
+    <button type="button" data-drink="cranberry_fizz" data-name="Cranberry Fizz">
+      <span class="picture">
+        <svg viewBox="0 0 200 220" aria-hidden="true">
+          <defs><linearGradient id="g0" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9506a"/><stop offset="1" stop-color="#8e1230"/></linearGradient></defs>
+          <ellipse cx="100" cy="197" rx="52" ry="7" fill="#000" opacity=".45"/>
+          <path d="M60 62 L140 62 L132 188 Q131 194 124 194 L76 194 Q69 194 68 188 Z" fill="url(#g0)"/>
+          <g fill="#fff" opacity=".22"><rect x="73" y="70" width="27" height="27" rx="5" transform="rotate(-12 86 83)"/><rect x="101" y="84" width="25" height="25" rx="5" transform="rotate(16 113 96)"/></g>
+          <path d="M54 26 L146 26 L134 192 Q133 200 124 200 L76 200 Q67 200 66 192 Z" fill="none" stroke="#dfe8f5" stroke-opacity=".6" stroke-width="2.5"/>
+          <path d="M66 36 L75 178" stroke="#fff" stroke-opacity=".35" stroke-width="5" stroke-linecap="round"/>
+        </svg>
+        <!-- Your photo: upload cranberry.jpg next to index.html -->
+        <img src="cranberry.jpg" alt="" onerror="this.remove()">
+      </span>
+      <span class="name">Cranberry Fizz</span>
+      <span class="recipe">2 oz cranberry juice<br>2 oz ginger ale</span>
+      <span class="order">Order this drink</span>
+    </button>
+
+    <button type="button" data-drink="virgin_sunrise" data-name="Virgin Sunrise">
+      <span class="picture">
+        <svg viewBox="0 0 200 220" aria-hidden="true">
+          <defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb52e"/><stop offset="0.5" stop-color="#f9821f"/><stop offset="1" stop-color="#b5122b"/></linearGradient></defs>
+          <ellipse cx="100" cy="197" rx="52" ry="7" fill="#000" opacity=".45"/>
+          <path d="M60 62 L140 62 L132 188 Q131 194 124 194 L76 194 Q69 194 68 188 Z" fill="url(#g1)"/>
+          <g fill="#fff" opacity=".22"><rect x="73" y="70" width="27" height="27" rx="5" transform="rotate(-12 86 83)"/><rect x="101" y="84" width="25" height="25" rx="5" transform="rotate(16 113 96)"/></g>
+          <path d="M54 26 L146 26 L134 192 Q133 200 124 200 L76 200 Q67 200 66 192 Z" fill="none" stroke="#dfe8f5" stroke-opacity=".6" stroke-width="2.5"/>
+          <path d="M66 36 L75 178" stroke="#fff" stroke-opacity=".35" stroke-width="5" stroke-linecap="round"/>
+        </svg>
+        <!-- Your photo: upload sunrise.jpg next to index.html -->
+        <img src="sunrise.jpg" alt="" onerror="this.remove()">
+      </span>
+      <span class="name">Virgin Sunrise</span>
+      <span class="recipe">2 oz orange juice<br>2 oz grenadine</span>
+      <span class="order">Order this drink</span>
+    </button>
+
+    <button type="button" data-drink="paloma" data-name="Paloma Mocktail">
+      <span class="picture">
+        <svg viewBox="0 0 200 220" aria-hidden="true">
+          <defs><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc2b0"/><stop offset="1" stop-color="#ee7c74"/></linearGradient></defs>
+          <ellipse cx="100" cy="197" rx="52" ry="7" fill="#000" opacity=".45"/>
+          <path d="M60 62 L140 62 L132 188 Q131 194 124 194 L76 194 Q69 194 68 188 Z" fill="url(#g2)"/>
+          <g fill="#fff" opacity=".22"><rect x="73" y="70" width="27" height="27" rx="5" transform="rotate(-12 86 83)"/><rect x="101" y="84" width="25" height="25" rx="5" transform="rotate(16 113 96)"/></g>
+          <path d="M54 26 L146 26 L134 192 Q133 200 124 200 L76 200 Q67 200 66 192 Z" fill="none" stroke="#dfe8f5" stroke-opacity=".6" stroke-width="2.5"/>
+          <path d="M66 36 L75 178" stroke="#fff" stroke-opacity=".35" stroke-width="5" stroke-linecap="round"/>
+        </svg>
+        <!-- Your photo: upload paloma.jpg next to index.html -->
+        <img src="paloma.jpg" alt="" onerror="this.remove()">
+      </span>
+      <span class="name">Paloma Mocktail</span>
+      <span class="recipe">2 oz grapefruit juice<br>1 oz lime juice<br>1 oz Sprite</span>
+      <span class="order">Order this drink</span>
+    </button>
+  </main>
+
+  <p id="status" role="status"></p>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+    import { getFirestore, collection, addDoc, serverTimestamp }
+      from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyDt4P5CntJhVqbBNr3juLKJGkC9MsOUWPI",
+        authDomain: "mocktail-robot.firebaseapp.com",
+        projectId: "mocktail-robot",
+        storageBucket: "mocktail-robot.firebasestorage.app",
+        messagingSenderId: "960027185284",
+        appId: "1:960027185284:web:ea604edd2bef2e28bdf2d1",
+        measurementId: "G-9HW8L7FY6C"
+    };
+
+
+    const db = getFirestore(initializeApp(firebaseConfig));
+
+    const buttons = document.querySelectorAll("button");
+    const statusText = document.getElementById("status");
+
+    buttons.forEach(button => {
+      button.addEventListener("click", async () => {
+        buttons.forEach(b => b.disabled = true);   // stops double taps
+        button.classList.add("chosen");
+        statusText.textContent = "Sending...";
+        let wait = 5000;
+        try {
+          await addDoc(collection(db, "orders"), {
+            drink: button.dataset.drink,
+            status: "pending",
+            createdAt: serverTimestamp()
+          });
+          statusText.textContent = "Order sent: " + button.dataset.name;
+        } catch (error) {
+          statusText.textContent = "Could not send. Please try again. (" + error.message + ")";
+          wait = 1000;
+        }
+        setTimeout(() => {
+          buttons.forEach(b => b.disabled = false);
+          statusText.textContent = "";
+          button.classList.remove("chosen");
+        }, wait);
+      });
+    });
+  </script>
+</body>
+</html>

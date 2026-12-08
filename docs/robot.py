@@ -1,0 +1,82 @@
+"""Mocktail robot: reads orders from Firestore and makes them one at a time.
+
+Install: add firebase-admin to requirements.txt and install it with your workspace command.
+Run:     start the drink services first, then python3 robot.py in a sourced terminal.
+Keep serviceAccountKey.json in the same folder. NEVER upload that file to GitHub.
+"""
+import queue
+import subprocess
+from pathlib import Path
+
+import firebase_admin
+from firebase_admin import credentials, firestore
+from google.cloud.firestore_v1.base_query import FieldFilter
+
+KEY = Path(__file__).parent / "serviceAccountKey.json"
+
+# Change these to your real service names
+SERVICES = {
+    "cranberry_fizz": "/make_cranberry_fizz",
+    "virgin_sunrise": "/make_virgin_sunrise",
+    "paloma": "/make_paloma",
+}
+
+
+def make_drink(drink):
+    result = subprocess.run(
+        ["ros2", "service", "call", SERVICES[drink], "std_srvs/srv/Trigger", "{}"],
+        capture_output=True, text=True, timeout=180,  # seconds
+    )
+    print(result.stdout)
+    if result.returncode != 0 or "success=True" not in result.stdout:
+        raise RuntimeError(f"Could not make {drink}\n{result.stderr}")
+
+
+def main():
+    firebase_admin.initialize_app(credentials.Certificate(str(KEY)))
+    db = firestore.client()
+    pending = db.collection("orders").where(filter=FieldFilter("status", "==", "pending"))
+
+    # Skip orders left over from before the program started
+    for doc in pending.stream():
+        doc.reference.update({"status": "skipped"})
+
+    inbox = queue.Queue()
+    seen = set()
+
+    def on_change(docs, changes, read_time):  # Firestore calls this when orders arrive
+        new = [c.document for c in changes if c.type.name == "ADDED"]
+        for doc in sorted(new, key=lambda d: d.create_time):  # oldest first
+            if doc.id not in seen:
+                seen.add(doc.id)
+                inbox.put(doc)
+
+    watch = pending.on_snapshot(on_change)
+    print("Waiting for orders...")
+
+    number = 0
+    try:
+        while True:
+            try:
+                doc = inbox.get(timeout=1)
+            except queue.Empty:
+                continue
+            number += 1
+            drink = doc.to_dict().get("drink")
+            print(f"\norder {number}: {drink}")
+            if drink in SERVICES:
+                make_drink(drink)
+                doc.reference.update({"status": "done"})
+                print("Done!")
+            else:
+                doc.reference.update({"status": "skipped"})
+                print("Unknown drink, skipping")
+    finally:
+        watch.unsubscribe()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\nStopped.")
