@@ -83,8 +83,8 @@ class PourNode(Node):
         self.pour = Pour(self)
         self.grasp_client = ActionClient(self, Grasp, '/fer_gripper/grasp')
         self.det = Detector(show=False)
-        self.positions = self.det.get_positions()
-        self.get_logger().info(f"POSITIONS: {self.positions}")
+        # self.positions = self.det.get_positions()
+        # self.get_logger().info(f"POSITIONS: {self.positions}")
 
         # Gripper action client.
         self.declare_parameter('gripper_action', '/fer_gripper/gripper_action')
@@ -102,7 +102,7 @@ class PourNode(Node):
         self.declare_parameter('lower_distance', 0.10) # TODO: UPDATE
         self.declare_parameter('lift_distance', 0.1) # TODO: UPDATE
         self.declare_parameter('backup_vertical_distance', 0.2) # TODO: UPDATE
-        self.declare_parameter('backup_horizontal_distance', 0.07) # TODO: UPDATE
+        self.declare_parameter('backup_horizontal_distance', 0.09) # TODO: UPDATE
         self.declare_parameter('end_effector_link', 'fer_hand_tcp')
         # Rotating the hand 180 degrees about x makes the fingers point down.
         self.declare_parameter('grasp_orientation', [-0.5, 
@@ -125,6 +125,9 @@ class PourNode(Node):
         # this (bottle_id) is actually box attached to bottle
         self.declare_parameter('bottle1_id', 'bottle1') # TODO: double check pick_bottle / pick_object
         self.declare_parameter('bottle2_id', 'bottle2')
+        self.declare_parameter('bottle3_id', 'bottle3')
+        self.declare_parameter('bottle4_id', 'bottle4')
+
         # self.declare_parameter('bottle_position', [0.477, 0.3, 0.083]) # from vision
         self.table_width = 0.01905
         self.bottle_z_pos = 0.102 + self.table_width # hardcoded z to avoid bottom overhang
@@ -136,7 +139,7 @@ class PourNode(Node):
         self.declare_parameter('bottle_z_offset', 0.015)
         self.bottle_z_offset = self.get_parameter('bottle_z_offset').value
 
-        self.declare_parameter('bottle_position', [0.477, 0.3, 0.102+self.table_width]) # from vision
+        self.declare_parameter('bottle_position', [0.477, 0.3, self.bottle_z_pos]) # from vision
         self.declare_parameter('bottle_size', [0.0508, 0.0508, 0.0508])
         self.declare_parameter('bottle_offset', [0.0, 0.0, 0.0])
         self.declare_parameter(
@@ -144,26 +147,28 @@ class PourNode(Node):
 
         self.bottle1_id = self.get_parameter('bottle1_id').value
         self.bottle2_id = self.get_parameter('bottle2_id').value
+        self.bottle3_id = self.get_parameter('bottle3_id').value
+        self.bottle4_id = self.get_parameter('bottle4_id').value
 
-        self.bottle_ids = [self.bottle1_id, self.bottle2_id]
+        self.bottle_ids = [self.bottle1_id, self.bottle2_id, self.bottle3_id, self.bottle4_id]
 
-        # self.bottle_position = self.get_parameter('bottle_position').value
-        self.bottle_position1 = list(self.positions['Bottle_1'])
-        self.bottle_position1[0] = self.bottle_position1[0] - self.bottle_x_offset # offset x for vision
-        self.bottle_position1[1] = self.bottle_position1[1] + self.bottle_y_offset # offset y for vision
-        self.bottle_position1[2] = self.bottle_z_pos # offset z for vision
+        # # self.bottle_position = self.get_parameter('bottle_position').value
+        # self.bottle_position1 = list(self.positions['Bottle_Pink']) # Bottle_1
+        # self.bottle_position1[0] = self.bottle_position1[0] - self.bottle_x_offset # offset x for vision
+        # self.bottle_position1[1] = self.bottle_position1[1] + self.bottle_y_offset # offset y for vision
+        # self.bottle_position1[2] = self.bottle_z_pos # offset z for vision
         self.bottle_size = self.get_parameter('bottle_size').value # TODO: planning scene is not reading in size
         self.bottle_offset = self.get_parameter('bottle_offset').value
         self.bottle_touch_links = self.get_parameter('bottle_touch_links').value
 
-        self.bottle_position2 = list(self.positions['Bottle_2'])
-        self.bottle_position2[0] = self.bottle_position2[0] - self.bottle_x_offset # offset x for vision
-        self.bottle_position2[1] = self.bottle_position2[1] + self.bottle_y_offset # offset y for vision
-        self.bottle_position2[2] = self.bottle_z_pos  # offset z for vision
+        # self.bottle_position2 = list(self.positions['Bottle_Red']) # Bottle_2
+        # self.bottle_position2[0] = self.bottle_position2[0] - self.bottle_x_offset # offset x for vision
+        # self.bottle_position2[1] = self.bottle_position2[1] + self.bottle_y_offset # offset y for vision
+        # self.bottle_position2[2] = self.bottle_z_pos  # offset z for vision
 
-        self.bottle_positions = [self.bottle_position1, self.bottle_position2]
+        # self.bottle_positions = [self.bottle_position1, self.bottle_position2]
 
-        self.get_logger().info(f"BOTTLE 1 POSITION W OFFSET: {self.bottle_position1}")
+        # self.get_logger().info(f"BOTTLE 1 POSITION W OFFSET: {self.bottle_position1}")
 
 
         self.declare_parameter('cup_id', 'cup_object')
@@ -175,7 +180,7 @@ class PourNode(Node):
 
         self.cup_id = self.get_parameter('cup_id').value
         # self.cup_position = self.get_parameter('cup_position').value
-        self.cup_position = list(self.positions['Cup'])
+        # self.cup_position = list(self.positions['Cup'])
         self.cup_size = self.get_parameter('cup_size').value
         self.cup_offset = self.get_parameter('cup_offset').value
         self.cup_touch_links = self.get_parameter('cup_touch_links').value
@@ -190,12 +195,16 @@ class PourNode(Node):
         
         self.bottle1_attached = False # planning scene
         self.bottle2_attached = False
-        self.bottles_attached = [self.bottle1_attached, self.bottle2_attached]
+        self.bottle3_attached = False
+        self.bottle4_attached = False
+
+        self.bottles_attached = [self.bottle1_attached, self.bottle2_attached,
+                                 self.bottle3_attached, self.bottle4_attached]
 
         # Publish the scene as soon as move_group is listening, so it shows up
         # in RViz before the first /pick. The scene is also re-published at the
         # start of every pick.
-        self.scene_timer = self.create_timer(1.0, self.load_scene_once)
+        # self.scene_timer = self.create_timer(1.0, self.load_scene_once)
 
         # /pick awaits many other callbacks (actions, services, timers). It has
         # its own callback group so that it never blocks the callbacks it is
@@ -277,17 +286,28 @@ class PourNode(Node):
         self.positions = self.det.get_positions()
         self.get_logger().info(f"POSITIONS: {self.positions}")
 
-        self.bottle_position1 = list(self.positions['Bottle_1'])
+        self.bottle_position1 = list(self.positions['Bottle_Pink'])
         self.bottle_position1[0] = self.bottle_position1[0] - self.bottle_x_offset # offset x for vision
         self.bottle_position1[1] = self.bottle_position1[1] + self.bottle_y_offset # offset y for vision
         self.bottle_position1[2] = self.bottle_z_pos  # offset z for vision
 
-        self.bottle_position2 = list(self.positions['Bottle_2'])
+        self.bottle_position2 = list(self.positions['Bottle_Blue'])
         self.bottle_position2[0] = self.bottle_position2[0] - self.bottle_x_offset # offset x for vision
         self.bottle_position2[1] = self.bottle_position2[1] + self.bottle_y_offset # offset y for vision
         self.bottle_position2[2] = self.bottle_z_pos  # offset z for vision
 
+        # self.bottle_position3 = list(self.positions['Bottle_Red'])
+        # self.bottle_position3[0] = self.bottle_position3[0] - self.bottle_x_offset # offset x for vision
+        # self.bottle_position3[1] = self.bottle_position3[1] + self.bottle_y_offset # offset y for vision
+        # self.bottle_position3[2] = self.bottle_z_pos  # offset z for vision
+
+        # self.bottle_position4 = list(self.positions['Bottle_Yellow'])
+        # self.bottle_position4[0] = self.bottle_position4[0] - self.bottle_x_offset # offset x for vision
+        # self.bottle_position4[1] = self.bottle_position4[1] + self.bottle_y_offset # offset y for vision
+        # self.bottle_position4[2] = self.bottle_z_pos  # offset z for vision
+
         self.bottle_positions = [self.bottle_position1, self.bottle_position2]
+                                #  self.bottle_position3, self.bottle_position4]
 
         self.cup_position = list(self.positions['Cup'])
 
@@ -311,6 +331,14 @@ class PourNode(Node):
              'type': 'bottle',
              'position': list(self.bottle_positions[1]),
              'size': list(self.bottle_size),},
+            # {'name': self.bottle_ids[2],
+            #  'type': 'bottle',
+            #  'position': list(self.bottle_positions[2]),
+            #  'size': list(self.bottle_size),},
+            # {'name': self.bottle_ids[3],
+            #  'type': 'bottle',
+            #  'position': list(self.bottle_positions[3]),
+            #  'size': list(self.bottle_size),},
             {'name': self.cup_id,
              'type': 'cup',
              'position': list(self.cup_position),
@@ -661,12 +689,16 @@ class PourNode(Node):
         log = self.get_logger()
 
         self.bottle_pick = self.make_pose([self.bottle_positions[bottle][0],
-                                       self.bottle_positions[bottle][1],
-                                       self.bottle_positions[bottle][2]])
+                                            self.bottle_positions[bottle][1],
+                                            self.bottle_positions[bottle][2]])
 
-        bottle_pick_high = self.make_pose([self.bottle_positions[bottle][0],
+        self.bottle_pick_high = self.make_pose([self.bottle_positions[bottle][0],
                                                 self.bottle_positions[bottle][1],
-                                                self.bottle_positions[bottle][2]+self.lift_distance])
+                                                self.bottle_positions[bottle][2]+3.5*self.lift_distance])
+
+        self.bottle_pick_back = self.make_pose([self.bottle_positions[bottle][0] + self.backup_horizontal_distance,
+                                                self.bottle_positions[bottle][1]-self.backup_horizontal_distance,
+                                                self.bottle_positions[bottle][2]+3.5*self.lift_distance])
 
         log.info('Step 3: moving to bottle block.')
         if not await self.move_to_pose_cartesian(self.bottle_pick, 'pose at bottle block.', speed=0.5):
@@ -681,9 +713,13 @@ class PourNode(Node):
             return False, 'Failed to attach the bottle.'
 
         log.info('Step 6: lifting the object.')
-        if not await self.move_to_pose_cartesian(bottle_pick_high, 'pose after bottle pick.'):
+        if not await self.move_to_pose_cartesian(self.bottle_pick_high, 'pose after bottle pick.'):
             return False, 'Failed to lift the object.'
 
+        log.info('Step 6.5: move back after lifting object.')
+        if not await self.move_to_pose_cartesian(self.bottle_pick_back, 'pose after bottle pick high.'):
+            return False, 'Failed to lift the object.'
+        
         return True, 'Bottle picked up successfully.'
 
     async def run_pour_set(self):
@@ -736,6 +772,17 @@ class PourNode(Node):
         self.bottle_done = self.bottle_setup
         self.bottle_done.pose.position.y  = self.bottle_done.pose.position.y - self.backup_horizontal_distance
         self.bottle_done.pose.position.z = self.bottle_done.pose.position.z + self.backup_vertical_distance
+
+        self.bottle_place_set = self.bottle_pick_high
+        self.bottle_place_set.pose.position.y = self.bottle_place_set.pose.position.y - self.backup_horizontal_distance
+
+        log.info('Step 9.5: before putting bottle back.')
+        if not await self.move_to_pose(self.bottle_place_set, 'pose at bottle high.', parallel=True, speed=0.3):
+            return False, 'Failed to replace bottle high.'
+        
+        log.info('Step 9.5: before putting bottle back.')
+        if not await self.move_to_pose(self.bottle_pick_high, 'pose at bottle high.', parallel=True, speed=0.3):
+            return False, 'Failed to replace bottle high.'
 
         # move slightly up to avoid collision with table
         self.bottle_pick.pose.position.z = self.bottle_pick.pose.position.z + 0.003
@@ -916,6 +963,7 @@ class PourNode(Node):
         for callback in procedure:
             try:
                 success, message = await callback
+                self.get_logger().info(f"Callback: {callback}")
             except Exception as err:  # report the problem rather than leave the caller hanging
                 self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
                 success, message = False, f'Unexpected error: {err}'
@@ -927,6 +975,7 @@ class PourNode(Node):
     async def make_drink_callback(self, request, response):
         """
         Handle a request to perform the pick-and-place task.
+        Bottle order: BLUE PINK RED YELLOW
 
         Args
         ----
