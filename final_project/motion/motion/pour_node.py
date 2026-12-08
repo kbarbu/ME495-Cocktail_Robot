@@ -102,7 +102,7 @@ class PourNode(Node):
         self.declare_parameter('lower_distance', 0.10) # TODO: UPDATE
         self.declare_parameter('lift_distance', 0.1) # TODO: UPDATE
         self.declare_parameter('backup_vertical_distance', 0.2) # TODO: UPDATE
-        self.declare_parameter('backup_horizontal_distance', 0.1) # TODO: UPDATE
+        self.declare_parameter('backup_horizontal_distance', 0.07) # TODO: UPDATE
         self.declare_parameter('end_effector_link', 'fer_hand_tcp')
         # Rotating the hand 180 degrees about x makes the fingers point down.
         self.declare_parameter('grasp_orientation', [-0.5, 
@@ -269,6 +269,25 @@ class PourNode(Node):
     # ------------------------------------------------------------------
     # Planning scene
     # ------------------------------------------------------------------
+    def update_positions(self):
+        self.positions = self.det.get_positions()
+        self.get_logger().info(f"POSITIONS: {self.positions}")
+
+        self.bottle_position1 = list(self.positions['Bottle_1'])
+        self.bottle_position1[0] = self.bottle_position1[0] - self.bottle_x_offset # offset x for vision
+        self.bottle_position1[1] = self.bottle_position1[1] + self.bottle_y_offset # offset y for vision
+        self.bottle_position1[2] = self.bottle_position1[2] - self.bottle_z_offset # offset z for vision
+
+        self.bottle_position2 = list(self.positions['Bottle_2'])
+        self.bottle_position2[0] = self.bottle_position2[0] - self.bottle_x_offset # offset x for vision
+        self.bottle_position2[1] = self.bottle_position2[1] + self.bottle_y_offset # offset y for vision
+        self.bottle_position2[2] = self.bottle_position2[2] - self.bottle_z_offset # offset z for vision
+
+        self.bottle_positions = [self.bottle_position1, self.bottle_position2]
+
+        self.cup_position = list(self.positions['Cup'])
+
+
     def scene_objects(self):
         """Return static objects in PlanningScene.load format."""
         # self.get_logger().info(f'Scene object bottle position: {self.bottle_position1}')
@@ -911,6 +930,9 @@ class PourNode(Node):
             Trigger.Response: Indicates whether the requested operations succeeded.
 
         """
+        self.update_positions()
+        self.reset_scene()
+
         order = [0, 1]
         
         for i in order:
