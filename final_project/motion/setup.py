@@ -14,7 +14,7 @@ setup(
         ('share/' + package_name, ['package.xml']),
         ('share/' + package_name + '/launch', glob('launch/*.launch.xml')),
     ],
-    package_data={'': ['py.typed'], 
+    package_data={'': ['py.typed'],
                   package_name: ['models/*']},
     install_requires=['setuptools'],
     zip_safe=True,
@@ -30,7 +30,6 @@ setup(
     entry_points={
         'console_scripts': [
             'pour_node = motion.pour_node:main',
-            # 'pick_node = motion.pick_node:main',
         ],
     },
 )
