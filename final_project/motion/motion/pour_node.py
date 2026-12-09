@@ -192,13 +192,13 @@ class PourNode(Node):
         self.cup_touch_links = self.get_parameter('cup_touch_links').value
 
         # Static parts of the planning scene.
-        self.declare_parameter('table_position', [0.45, 0.0, -0.035+self.table_width])
+        self.declare_parameter('table_position', [0.45, 0.0, -0.025+self.table_width])
         self.declare_parameter('table_size', [1.2, 1.2, 0.0754])
 
         self.table_position = self.get_parameter('table_position').value
         self.table_size = self.get_parameter('table_size').value
 
-        self.mixer_position = [0.6604, 0.3048, self.table_width+0.01]
+        self.mixer_position = [0.6604, -0.3048, self.table_width+0.01]
         self.declare_parameter('mixer_grasp_orientation', [1.0, 0.0, 0.0, 0.0])
         self.mixer_grasp_orientation = self.get_parameter('mixer_grasp_orientation').value
         
@@ -247,6 +247,9 @@ class PourNode(Node):
         self.make_citrus_fizz_service = self.create_service(Trigger, 'make_citrus_fizz',
                                                         self.make_citrus_fizz_callback,
                                                         callback_group=self.pick_group)
+
+        self.make_gray_drink_service = self.create_service(Trigger, 'make_gray_drink', self.make_gray_drink_callback,
+                                        callback_group=self.pick_group)
 
 
     # ------------------------------------------------------------------
@@ -309,7 +312,7 @@ class PourNode(Node):
         self.positions = self.det.get_positions()
         self.get_logger().info(f"POSITIONS: {self.positions}")
 
-        self.bottle_position1 = list(self.positions['Bottle_Pink'])
+        self.bottle_position1 = list(self.positions['Bottle_Gray'])
         self.bottle_position1[0] = self.bottle_position1[0] - self.bottle_x_offset # offset x for vision
         self.bottle_position1[1] = self.bottle_position1[1] + self.bottle_y_offset # offset y for vision
         self.bottle_position1[2] = self.bottle_z_pos  # offset z for vision
@@ -947,6 +950,11 @@ class PourNode(Node):
     async def mix(self):
         log = self.get_logger()
 
+        mixer_pose_above = self.make_pose([self.mixer_position[0],
+                                     self.mixer_position[1],
+                                     self.mixer_position[2]+0.3], 
+                                     self.mixer_grasp_orientation)
+
         mixer_pose = self.make_pose(self.mixer_position, self.mixer_grasp_orientation)
 
         mixer_pose_above_cup = self.make_pose([self.cup_position[0],
@@ -958,6 +966,10 @@ class PourNode(Node):
                                             self.cup_position[1],
                                             self.cup_position[2] - 0.05],
                                             [0.0, np.sin(np.pi / 4.0), 0.0, np.sin(np.pi / 4.0)])
+
+        log.info('move to above mixer.')
+        if not await self.move_to_pose(mixer_pose_above, 'mixer_pose_above.', speed=0.1):
+            return False, 'Failed to move to above mixer pose.'
 
         log.info('picking up mixer.')
         if not await self.move_to_pose(mixer_pose, 'mixer_pose.', speed=0.1):
@@ -1141,7 +1153,7 @@ class PourNode(Node):
             try:
                 success, message = await callback
                 self.get_logger().info(f"Callback: {callback}")
-                if not success and callback != self.run_pour():
+                if not success and callback != self.run_pour(pour_time):
                     break
             except Exception as err:  # report the problem rather than leave the caller hanging
                 self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
@@ -1155,7 +1167,7 @@ class PourNode(Node):
         """
         Handle a request to perform the pick-and-place task.
         # 0 1 2 3
-        Bottle order: BLUE PINK RED YELLOW
+        Bottle order: PINK BLUE RED YELLOW
 
         Args
         ----
@@ -1195,8 +1207,8 @@ class PourNode(Node):
         Handle a request to perform the pick-and-place task.
         # orange juice & grenadine
         # 0 1 2 3
-        Bottle order: BLUE PINK RED YELLOW
-        Juice order: grapefruit, sprite, grenadine, orange juice
+        Bottle order: PINK BLUE RED YELLOW
+        Juice order: sprite, grapefruit, grenadine, orange juice
 
         Args
         ----
@@ -1211,7 +1223,7 @@ class PourNode(Node):
         await self.update_positions()
         await self.reset_scene()
 
-        order = [3, 2]
+        order = [2, 3]
         pour_times = [4.0, 1.0] # how long to pour in seconds
         
         for i in range(len(order)):
@@ -1235,8 +1247,8 @@ class PourNode(Node):
         """
         Handle a request to perform the pick-and-place task.
         # 0 1 2 3
-        Bottle order: BLUE PINK RED YELLOW
-        Juice order: grapefruit, sprite, grenadine, orange juice
+        Bottle order: PINK BLUE RED YELLOW
+        Juice order: sprite, grapefruit, grenadine, orange juice
 
 
         Args
@@ -1252,7 +1264,7 @@ class PourNode(Node):
         await self.update_positions()
         await self.reset_scene()
 
-        order = [0, 1]
+        order = [1, 0]
         pour_times = [3.5, 1.75] # how long to pour in seconds
         
         for i in range(len(order)):
@@ -1276,8 +1288,8 @@ class PourNode(Node):
         """
         Handle a request to perform the pick-and-place task.
         # 0 1 2 3
-        Bottle order: BLUE PINK RED YELLOW
-        Juice order: grapefruit, sprite, grenadine, orange juice
+        Bottle order: PINK BLUE RED YELLOW
+        Juice order: sprite, grapefruit, grenadine, orange juice
 
         Args
         ----
@@ -1292,7 +1304,7 @@ class PourNode(Node):
         await self.update_positions()
         await self.reset_scene()
 
-        order = [1, 2]
+        order = [0, 2]
         pour_times = [4.0, 1.0] # how long to pour in seconds
         
         for i in range(len(order)):
@@ -1316,8 +1328,8 @@ class PourNode(Node):
         """
         Handle a request to perform the pick-and-place task.
         # 0 1 2 3
-        Bottle order: BLUE PINK RED YELLOW
-        Juice order: grapefruit, sprite, grenadine, orange juice
+        Bottle order: PINK BLUE RED YELLOW
+        Juice order: sprite, grapefruit, grenadine, orange juice
 
         Args
         ----
@@ -1334,6 +1346,53 @@ class PourNode(Node):
 
         order = [0, 1, 3]
         pour_times = [2.0, 2.0, 2.0] # how long to pour in seconds
+        
+        for i in range(len(order)):
+            try:
+                success, message = await self.pour_bottle(order[i], pour_times[i])
+                if not success:
+                    break
+            except Exception as err:  # report the problem rather than leave the caller hanging
+                self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
+                success, message = False, f'Unexpected error: {err}' 
+                return response
+            
+        try:
+            success, message = await self.mix()
+        except Exception as err:  # report the problem rather than leave the caller hanging
+            self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
+            success, message = False, f'Unexpected error: {err}' 
+            return response
+        
+        if success:
+            self.get_logger().info(message)
+        else:
+            self.get_logger().error(message)       
+
+        return response
+
+    async def make_gray_drink_callback(self, request, response):
+        """
+        Handle a request to perform the pick-and-place task.
+        # 0 1 2 3
+        Bottle order: PINK BLUE RED YELLOW
+        Juice order: sprite, grapefruit, grenadine, orange juice
+
+        Args
+        ----
+            request (Trigger.Request): Incoming request to start the task.
+            response (Trigger.Response): Response to populate with the result.
+
+        Returns
+        -------
+            Trigger.Response: Indicates whether the requested operations succeeded.
+
+        """
+        await self.update_positions()
+        await self.reset_scene()
+
+        order = [0] # gray bottle is 0
+        pour_times = [1.0] # how long to pour in seconds
         
         for i in range(len(order)):
             try:
