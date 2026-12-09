@@ -43,7 +43,7 @@ BAND_COLORS = {
 # The band is in the bottom part of the bottle's box:
 BAND_TOP, BAND_BOTTOM = 0.20, 0.01
 # m: bottles further apart than this in x are different bottles
-BOTTLE_SPACING = 0.10
+BOTTLE_SPACING = 0.08
 # frames an object must be seen in to be reported
 MIN_SAMPLES = 20
 # how far edge points may stray from the fitted rim ellipse (fraction of its radius)

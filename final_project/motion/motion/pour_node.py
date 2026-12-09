@@ -140,7 +140,7 @@ class PourNode(Node):
 
         self.declare_parameter('bottle_x_offset', 0.055)
         self.bottle_x_offset = self.get_parameter('bottle_x_offset').value
-        self.declare_parameter('bottle_y_offset', 0.02)
+        self.declare_parameter('bottle_y_offset', 0.015)
         self.bottle_y_offset = self.get_parameter('bottle_y_offset').value
         self.declare_parameter('bottle_z_offset', 0.015)
         self.bottle_z_offset = self.get_parameter('bottle_z_offset').value
@@ -302,18 +302,18 @@ class PourNode(Node):
         self.bottle_position2[1] = self.bottle_position2[1] + self.bottle_y_offset # offset y for vision
         self.bottle_position2[2] = self.bottle_z_pos  # offset z for vision
 
-        # self.bottle_position3 = list(self.positions['Bottle_Red'])
-        # self.bottle_position3[0] = self.bottle_position3[0] - self.bottle_x_offset # offset x for vision
-        # self.bottle_position3[1] = self.bottle_position3[1] + self.bottle_y_offset # offset y for vision
-        # self.bottle_position3[2] = self.bottle_z_pos  # offset z for vision
+        self.bottle_position3 = list(self.positions['Bottle_Red'])
+        self.bottle_position3[0] = self.bottle_position3[0] - self.bottle_x_offset # offset x for vision
+        self.bottle_position3[1] = self.bottle_position3[1] + self.bottle_y_offset # offset y for vision
+        self.bottle_position3[2] = self.bottle_z_pos  # offset z for vision
 
-        # self.bottle_position4 = list(self.positions['Bottle_Yellow'])
-        # self.bottle_position4[0] = self.bottle_position4[0] - self.bottle_x_offset # offset x for vision
-        # self.bottle_position4[1] = self.bottle_position4[1] + self.bottle_y_offset # offset y for vision
-        # self.bottle_position4[2] = self.bottle_z_pos  # offset z for vision
+        self.bottle_position4 = list(self.positions['Bottle_Yellow'])
+        self.bottle_position4[0] = self.bottle_position4[0] - self.bottle_x_offset # offset x for vision
+        self.bottle_position4[1] = self.bottle_position4[1] + self.bottle_y_offset # offset y for vision
+        self.bottle_position4[2] = self.bottle_z_pos  # offset z for vision
 
-        self.bottle_positions = [self.bottle_position1, self.bottle_position2]
-                                #  self.bottle_position3, self.bottle_position4]
+        self.bottle_positions = [self.bottle_position1, self.bottle_position2,
+                                 self.bottle_position3, self.bottle_position4]
 
         self.cup_position = list(self.positions['Cup'])
 
@@ -337,14 +337,14 @@ class PourNode(Node):
              'type': 'bottle',
              'position': list(self.bottle_positions[1]),
              'size': list(self.bottle_size),},
-            # {'name': self.bottle_ids[2],
-            #  'type': 'bottle',
-            #  'position': list(self.bottle_positions[2]),
-            #  'size': list(self.bottle_size),},
-            # {'name': self.bottle_ids[3],
-            #  'type': 'bottle',
-            #  'position': list(self.bottle_positions[3]),
-            #  'size': list(self.bottle_size),},
+            {'name': self.bottle_ids[2],
+             'type': 'bottle',
+             'position': list(self.bottle_positions[2]),
+             'size': list(self.bottle_size),},
+            {'name': self.bottle_ids[3],
+             'type': 'bottle',
+             'position': list(self.bottle_positions[3]),
+             'size': list(self.bottle_size),},
             {'name': self.cup_id,
              'type': 'cup',
              'position': list(self.cup_position),
@@ -1098,7 +1098,7 @@ class PourNode(Node):
         await self.update_positions()
         await self.reset_scene()
 
-        order = [0, 1]
+        order = [2, 0, 1, 3]
         
         for i in order:
             try:

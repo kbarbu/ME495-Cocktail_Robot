@@ -227,8 +227,17 @@ class MotionPlanner():
                 constraint_region=BoundingVolume(primitives=[path_box], primitive_poses=[goal_pose]),
                 weight=1.0
             )
+            pouring_oc = OrientationConstraint(
+                link_name = 'fer_hand_tcp',
+                orientation=goal_config.pose.orientation,
+                absolute_x_axis_tolerance = 3*np.pi/4,
+                absolute_y_axis_tolerance = 3*np.pi/4,
+                absolute_z_axis_tolerance = 3*np.pi/4,
+                weight = 10000.0
+            )
             ppc.header.frame_id = goal_config.header.frame_id
             path_constraint.position_constraints.append(ppc)
+            path_constraint.orientation_constraints.append(pouring_oc)
             goal.request.allowed_planning_time = 10.0
 
 
