@@ -368,7 +368,7 @@ class PourNode(Node):
                 self.bottles_attached[i] = False
             self.scene.remove_box(self.bottle_ids[i]) # remove from scene
         self.scene.load(self.scene_objects()) # load all from scene
-        await self.sleep(0.5)
+        # await self.sleep(0.5)
 
     async def attach_object(self, bottle: float):
         """
@@ -388,12 +388,12 @@ class PourNode(Node):
         #           ee_pose.position.y + self.bottle_offset[1],
         #           ee_pose.position.z + self.bottle_offset[2]]
 
-        await self.sleep(0.5)
+        # await self.sleep(0.5)
         self.scene.attach(self.bottle_ids[bottle], 
                           link=self.end_effector_link,
                           touch_links=list(self.bottle_touch_links))
         self.bottles_attached[bottle] = True
-        await self.sleep(0.5)
+        # await self.sleep(0.5)
 
         self.get_logger().info('Object attached to the end-effector.')
         return True
@@ -414,7 +414,7 @@ class PourNode(Node):
         self.bottles_attached[bottle] = False
         # await self.sleep(0.5)
         # self.scene.remove_box(self.bottle_id)
-        await self.sleep(0.5)
+        # await self.sleep(0.5)
 
         self.get_logger().info('Object detached from the end-effector.')
         return True
@@ -550,7 +550,7 @@ class PourNode(Node):
 
         if self.succeeded(result):
             self.get_logger().info(f'Moved to the {label}.')
-            await self.sleep(0.3)  # let joint states and tf catch up
+            # await self.sleep(0.3)  # let joint states and tf catch up
             return True
         self.get_logger().error(
             f'Move to the {label} failed (MoveIt error code {result.result.error_code.val}).')
@@ -590,7 +590,7 @@ class PourNode(Node):
 
         if self.succeeded(result):
             self.get_logger().info(f'Moved to the {label}.')
-            await self.sleep(0.3)  # let joint states and tf catch up
+            # await self.sleep(0.3)  # let joint states and tf catch up
             return True
         self.get_logger().error(
             f'Move to the {label} failed (MoveIt error code {result.result.error_code.val}).')
@@ -633,7 +633,7 @@ class PourNode(Node):
 
         if self.succeeded(result):
             self.get_logger().info(f'Moved to the {label}.')
-            await self.sleep(0.3)  # let joint states and tf catch up
+            # await self.sleep(0.3)  # let joint states and tf catch up
             return True
         self.get_logger().error(
             f'Move to the {label} failed (MoveIt error code {result.result.error_code.val}).')
@@ -679,7 +679,7 @@ class PourNode(Node):
 
         if self.succeeded(result):
             self.get_logger().info('Vertical movement completed successfully.')
-            await self.sleep(0.3)
+            # await self.sleep(0.3)
             return True
         self.get_logger().error('Vertical movement failed.')
         return False
@@ -849,7 +849,7 @@ class PourNode(Node):
 
         log.info(f"AFTER pour: {pour}")
 
-        await self.sleep(1.0)        
+        await self.sleep(1.0) # pour for 1 second
 
         log.info('Step 9: stop pouring.')
         if not await self.move_to_pose_cartesian(pour_setup, 'pose for pouring.', speed=0.5):
@@ -1070,7 +1070,7 @@ class PourNode(Node):
             try:
                 success, message = await callback
                 self.get_logger().info(f"Callback: {callback}")
-                if not success:
+                if not success and callback != self.run_pour():
                     break
             except Exception as err:  # report the problem rather than leave the caller hanging
                 self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
