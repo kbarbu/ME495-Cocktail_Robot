@@ -16,9 +16,18 @@ KEY = Path(__file__).parent / "serviceAccountKey.json"
 
 # Change these to your real service names
 SERVICES = {
-    "cranberry_fizz": "/make_cranberry_fizz",
     "virgin_sunrise": "/make_virgin_sunrise",
     "paloma": "/make_paloma",
+    "shirley_temple": "/make_shirley_temple",
+    "citrus_fizz": "/make_citrus_fizz",
+}
+
+# For reference only: the amounts (in oz) are set in your ROS services, not here
+RECIPES = {
+    "virgin_sunrise": {"orange juice": 4, "grenadine": 0.5},
+    "paloma": {"grapefruit juice": 2, "sprite": 1, "lime juice": "to taste"},
+    "shirley_temple": {"sprite": 4, "grenadine": 0.5},
+    "citrus_fizz": {"orange juice": 2, "grapefruit juice": 2, "sprite": 2},
 }
 
 
