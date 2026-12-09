@@ -99,12 +99,12 @@ class PlanningScene:
 
         cylinder_pose = Pose()
         cylinder_pose.position.x, cylinder_pose.position.y, cylinder_pose.position.z = pos
-        offset_box_to_cyl = 0.02 # dist from center of box to cylinder
+        offset_box_to_cyl = 0.02  # dist from center of box to cylinder
         cylinder_pose.position.y = cylinder_pose.position.y + offset_box_to_cyl + radius
-        offset_table_to_box = 0.102 # dist from table to center of box
+        offset_table_to_box = 0.102  # dist from table to center of box
         cylinder_pose.position.z = cylinder_pose.position.z + height/2 - offset_table_to_box
         cylinder_pose.orientation.w = 1.0
-        
+
         bottle.primitives.append(box)
         bottle.primitives.append(cylinder)
         bottle.primitive_poses.append(box_pose)
@@ -142,7 +142,7 @@ class PlanningScene:
         cylinder_pose.position.x, cylinder_pose.position.y, cylinder_pose.position.z = pos
         cylinder_pose.position.z = cylinder_pose.position.z - height/2
         cylinder_pose.orientation.w = 1.0
-        
+
         cup.primitives.append(cylinder)
         cup.primitive_poses.append(cylinder_pose)
         cup.operation = operation
@@ -177,7 +177,8 @@ class PlanningScene:
         """
         scene = PS()
         scene.is_diff = True
-        scene.world.collision_objects.append(self.make_bottle(name, pos, size, CollisionObject.ADD))
+        scene.world.collision_objects.append(
+            self.make_bottle(name, pos, size, CollisionObject.ADD))
         self.ps.publish(scene)
 
     def add_cup(self, name, pos, size):
@@ -196,7 +197,7 @@ class PlanningScene:
         scene.world.collision_objects.append(self.make_cup(name, pos, size, CollisionObject.ADD))
         self.ps.publish(scene)
 
-    def remove_box(self, name): # remove bottle
+    def remove_box(self, name):  # remove bottle
         """
         Remove a box from the planning scene.
 
@@ -274,7 +275,7 @@ class PlanningScene:
 
         Args:
         ----
-        obj (dict[]): 'name' (string), 'position' (float[3]), 'size' (float[3]): dictionary
+        obj_dict (dict[]): 'name' (string), 'position' (float[3]), 'size' (float[3]): dictionary
 
         """
         for obj in obj_dict:
