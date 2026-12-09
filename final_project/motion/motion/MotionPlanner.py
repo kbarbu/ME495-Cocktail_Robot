@@ -1,24 +1,14 @@
 from geometry_msgs.msg import Pose, PoseStamped, Quaternion
-
 from moveit_msgs.action import ExecuteTrajectory, MoveGroup
-
 from moveit_msgs.msg import BoundingVolume, Constraints, JointConstraint
-
 from moveit_msgs.msg import MoveItErrorCodes, OrientationConstraint, PositionConstraint
-
 from moveit_msgs.srv import GetCartesianPath
-
-from rclpy.action import ActionClient
-
-from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
-
-from rclpy.node import Node
-
-from sensor_msgs.msg import JointState
-
-from shape_msgs.msg import SolidPrimitive
-
 import numpy as np
+from rclpy.action import ActionClient
+from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
+from rclpy.node import Node
+from sensor_msgs.msg import JointState
+from shape_msgs.msg import SolidPrimitive
 
 
 class MotionPlanner():
@@ -76,7 +66,7 @@ class MotionPlanner():
         if start_config is not None:
             self.cartreq.start_state.joint_state = start_config
 
-        self.node.get_logger().info(f"Carteisan start config: {start_config}")
+        self.node.get_logger().info(f'Carteisan start config: {start_config}')
 
         path = self.cart.call_async(self.cartreq)
 
@@ -128,7 +118,8 @@ class MotionPlanner():
 
         return self._client.send_goal_async(goal)
 
-    def plan_pose(self, start_config: JointState, goal_config: PoseStamped, parallel: bool, speed: float=0.1, pouring: bool=False, execute_later: bool=True):
+    def plan_pose(self, start_config: JointState, goal_config: PoseStamped, parallel: bool,
+                  speed: float = 0.1, pouring: bool = False, execute_later: bool = True):
         """
         Plan a path from a starting pose to a goal pose.
 
@@ -190,42 +181,41 @@ class MotionPlanner():
             oc.header.frame_id = goal_config.header.frame_id
             constraint.orientation_constraints.append(oc)
 
-
         if parallel:
             poc = OrientationConstraint(
-                link_name = 'fer_hand_tcp',
+                link_name='fer_hand_tcp',
                 orientation=goal_config.pose.orientation,
-                absolute_x_axis_tolerance = 2*np.pi,
-                absolute_y_axis_tolerance = np.pi/3,
-                absolute_z_axis_tolerance = np.pi/3,
-                weight = 10000.0
+                absolute_x_axis_tolerance=2*np.pi,
+                absolute_y_axis_tolerance=np.pi/3,
+                absolute_z_axis_tolerance=np.pi/3,
+                weight=10000.0
             )
             poc.header.frame_id = goal_config.header.frame_id
             path_constraint.orientation_constraints.append(poc)
             goal.request.allowed_planning_time = 10.0
 
-        path_box = SolidPrimitive(type=SolidPrimitive.BOX, dimensions=[0.2,0.2,0.2])
+        path_box = SolidPrimitive(type=SolidPrimitive.BOX, dimensions=[0.2, 0.2, 0.2])
         if pouring:
             ppc = PositionConstraint(
                 # BEGIN_CITATION [6]
                 link_name='fer_hand_tcp',
                 # END_CITATION
-                constraint_region=BoundingVolume(primitives=[path_box], primitive_poses=[goal_pose]),
+                constraint_region=BoundingVolume(primitives=[path_box],
+                                                 primitive_poses=[goal_pose]),
                 weight=1.0
             )
             pouring_oc = OrientationConstraint(
-                link_name = 'fer_hand_tcp',
+                link_name='fer_hand_tcp',
                 orientation=goal_config.pose.orientation,
-                absolute_x_axis_tolerance = 3*np.pi/4,
-                absolute_y_axis_tolerance = 3*np.pi/4,
-                absolute_z_axis_tolerance = 3*np.pi/4,
-                weight = 10000.0
+                absolute_x_axis_tolerance=3*np.pi/4,
+                absolute_y_axis_tolerance=3*np.pi/4,
+                absolute_z_axis_tolerance=3*np.pi/4,
+                weight=10000.0
             )
             ppc.header.frame_id = goal_config.header.frame_id
             path_constraint.position_constraints.append(ppc)
             path_constraint.orientation_constraints.append(pouring_oc)
             goal.request.allowed_planning_time = 10.0
-
 
         goal.request.goal_constraints.append(constraint)
         goal.request.path_constraints = path_constraint
