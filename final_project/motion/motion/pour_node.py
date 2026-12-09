@@ -66,6 +66,10 @@ from rclpy.task import Future
 from std_srvs.srv import Trigger
 from franka_msgs.action import Grasp
 
+import copy
+
+from builtin_interfaces.msg import Duration
+
 import numpy as np
 
 
@@ -102,7 +106,7 @@ class PourNode(Node):
         self.declare_parameter('lower_distance', 0.10) # TODO: UPDATE
         self.declare_parameter('lift_distance', 0.1) # TODO: UPDATE
         self.declare_parameter('backup_vertical_distance', 0.2) # TODO: UPDATE
-        self.declare_parameter('backup_horizontal_distance', 0.09) # TODO: UPDATE
+        self.declare_parameter('backup_horizontal_distance', 0.12) # TODO: UPDATE
         self.declare_parameter('end_effector_link', 'fer_hand_tcp')
         # Rotating the hand 180 degrees about x makes the fingers point down.
         self.declare_parameter('grasp_orientation', [-0.5, 
@@ -131,6 +135,8 @@ class PourNode(Node):
         # self.declare_parameter('bottle_position', [0.477, 0.3, 0.083]) # from vision
         self.table_width = 0.01905
         self.bottle_z_pos = 0.102 + self.table_width # hardcoded z to avoid bottom overhang
+
+        # self.bottle_z_pos = 0.113 + self.table_width # with under-gripper part
 
         self.declare_parameter('bottle_x_offset', 0.055)
         self.bottle_x_offset = self.get_parameter('bottle_x_offset').value
@@ -513,6 +519,43 @@ class PourNode(Node):
         if solution is None:
             self.get_logger().info(f'IK found no collision-free solution for the {label}.')
 
+    async def move_to_joints(self, pose, label):
+        """
+        Plan and execute a collision-aware move to pose.
+
+        Args
+        ----
+            pose (PoseStamped): goal pose of the end-effector.
+            label (str): description used in log messages.
+
+        Returns
+        -------
+            bool: True if the robot reaches the pose.
+
+        """
+        self.get_logger().info('Move to pose...')
+
+        current_joints = self.robot_state.get_joint_config()
+        if current_joints is None:
+            self.get_logger().error('Current joint configuration is unavailable.')
+            return False
+
+        goal_handle = await self.planner.plan_joints(current_joints, pose, execute_later=False)
+
+        if not goal_handle.accepted:
+            self.get_logger().error(f'Move to the {label} was rejected.')
+            return False
+
+        result = await goal_handle.get_result_async()
+
+        if self.succeeded(result):
+            self.get_logger().info(f'Moved to the {label}.')
+            await self.sleep(0.3)  # let joint states and tf catch up
+            return True
+        self.get_logger().error(
+            f'Move to the {label} failed (MoveIt error code {result.result.error_code.val}).')
+        return False
+
     async def move_to_pose(self, pose, label, speed: float=0.1, pouring: bool=False, parallel: bool=False):
         """
         Plan and execute a collision-aware move to pose.
@@ -641,6 +684,30 @@ class PourNode(Node):
         self.get_logger().error('Vertical movement failed.')
         return False
 
+    def reverse_trajectory(self, traj, current_joints=None):
+        rev = copy.deepcopy(traj)
+        points = rev.joint_trajectory.points
+
+        total = points[-1].time_from_start.sec + points[-1].time_from_start.nanosec * 1e-9
+
+        points.reverse()
+
+        for p in points:
+            t = total - (p.time_from_start.sec + p.time_from_start.nanosec * 1e-9)
+            p.time_from_start = Duration(sec=int(t), nanosec=int((t - int(t)) * 1e9))
+            p.velocities = [-v for v in p.velocities]
+
+        # controller requires zero velocity/acceleration at the end (and a clean start)
+        for p in (points[0], points[-1]):
+            p.velocities = [0.0] * len(p.positions)
+            p.accelerations = [0.0] * len(p.positions)
+
+        if current_joints is not None:
+            cur = dict(zip(current_joints.name, current_joints.position))
+            names = rev.joint_trajectory.joint_names
+            points[0].positions = [cur.get(n, x) for n, x in zip(names, points[0].positions)]
+        return rev
+
     # ------------------------------------------------------------------
     # The task
     # ------------------------------------------------------------------
@@ -694,11 +761,11 @@ class PourNode(Node):
 
         self.bottle_pick_high = self.make_pose([self.bottle_positions[bottle][0],
                                                 self.bottle_positions[bottle][1],
-                                                self.bottle_positions[bottle][2]+3.5*self.lift_distance])
+                                                self.bottle_positions[bottle][2]+self.lift_distance])
 
-        self.bottle_pick_back = self.make_pose([self.bottle_positions[bottle][0] + self.backup_horizontal_distance,
+        self.bottle_pick_back = self.make_pose([self.bottle_positions[bottle][0],
                                                 self.bottle_positions[bottle][1]-self.backup_horizontal_distance,
-                                                self.bottle_positions[bottle][2]+3.5*self.lift_distance])
+                                                self.bottle_positions[bottle][2]+self.lift_distance])
 
         log.info('Step 3: moving to bottle block.')
         if not await self.move_to_pose_cartesian(self.bottle_pick, 'pose at bottle block.', speed=0.5):
@@ -733,8 +800,34 @@ class PourNode(Node):
         log.info(f"self.pour_setup: {self.pour_setup}")
 
         log.info('Step 7: setting up to pour.')
-        if not await self.move_to_pose(self.pour_setup, 'pose for pouring.', speed=0.5, parallel=True):
-            return False, 'Failed to move to pouring pose.'
+
+        current_joints = self.robot_state.get_joint_config()
+        if current_joints is None:
+            self.get_logger().error('Current joint configuration is unavailable.')
+            return False
+
+        goal_handle = await self.planner.plan_pose(current_joints, self.pour_setup, parallel=True, speed=0.5, pouring=False, execute_later=True)
+        
+        log.info(f'Step 7a accepted={goal_handle.accepted}')
+        if not goal_handle.accepted:
+            return False, 'Step 7a rejected.'
+        
+        result = await goal_handle.get_result_async()
+        log.info(f'Step 7a status={result.result and result.status} error_code={result.result.error_code.val}')
+        if not self.succeeded(result):
+            return False, f'Step 7a planning failed ({result.result.error_code.val}).'
+
+        self.traj = result.result.planned_trajectory
+
+        if not await self.planner.execute_trajectory(self.traj):
+            return False, 'Failed to move to pouring trajectory.'
+
+        # if not await self.move_to_pose(self.pour_setup, 'pose for pouring.', speed=0.5, parallel=True):
+        #     return False, 'Failed to move to pouring pose.'
+
+        self.pouring_joint_state = self.robot_state.get_joint_config()
+
+        log.info(f"pouring joint state: {self.pouring_joint_state}")
 
         return True, 'Ready to pour.'
 
@@ -776,18 +869,31 @@ class PourNode(Node):
         self.bottle_place_set = self.bottle_pick_high
         self.bottle_place_set.pose.position.y = self.bottle_place_set.pose.position.y - self.backup_horizontal_distance
 
-        log.info('Step 9.5: before putting bottle back.')
-        if not await self.move_to_pose(self.bottle_place_set, 'pose at bottle high.', parallel=True, speed=0.3):
-            return False, 'Failed to replace bottle high.'
+        log.info('Step 9.1: return to pouring joint state.')
+        if not await self.move_to_joints(self.pouring_joint_state, 'pose at bottle high.'):
+            return False, 'Failed to return to pouring joint state.'
+
+        log.info(f"pouring joint state: {self.pouring_joint_state}")
+        log.info(f"current joint state: {self.robot_state.get_joint_config()}")
+
+        current_joint_state = self.robot_state.get_joint_config()
+
+        log.info('Step 9.2: reversing trajectory.')
+        if not await self.planner.execute_trajectory(self.reverse_trajectory(self.traj, current_joint_state)):
+            return False, 'Failed to reverse trajectory.'
+
+        # log.info('Step 9.: before putting bottle back.')
+        # if not await self.move_to_pose(self.bottle_place_set, 'pose at bottle high.', parallel=True, speed=0.3):
+        #     return False, 'Failed to replace bottle high.'
         
-        log.info('Step 9.5: before putting bottle back.')
-        if not await self.move_to_pose(self.bottle_pick_high, 'pose at bottle high.', parallel=True, speed=0.3):
-            return False, 'Failed to replace bottle high.'
+        # log.info('Step 9.5: before putting bottle back.')
+        # if not await self.move_to_pose(self.bottle_pick_high, 'pose at bottle high.', parallel=True, speed=0.3):
+        #     return False, 'Failed to replace bottle high.'
 
         # move slightly up to avoid collision with table
         self.bottle_pick.pose.position.z = self.bottle_pick.pose.position.z + 0.003
         log.info('Step 10: putting bottle back.')
-        if not await self.move_to_pose(self.bottle_pick, 'pose at bottle block.', parallel=True, speed=0.3):
+        if not await self.move_to_pose_cartesian(self.bottle_pick, 'pose at bottle block.', speed=0.3):
             return False, 'Failed to replace bottle.'
 
         log.info('Step 11: releasing bottle.')
@@ -964,10 +1070,12 @@ class PourNode(Node):
             try:
                 success, message = await callback
                 self.get_logger().info(f"Callback: {callback}")
+                if not success:
+                    break
             except Exception as err:  # report the problem rather than leave the caller hanging
                 self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
                 success, message = False, f'Unexpected error: {err}'
-                break
+
 
         return success, message
     
@@ -995,6 +1103,8 @@ class PourNode(Node):
         for i in order:
             try:
                 success, message = await self.pour_bottle(i)
+                if not success:
+                    break
             except Exception as err:  # report the problem rather than leave the caller hanging
                 self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
                 success, message = False, f'Unexpected error: {err}' 

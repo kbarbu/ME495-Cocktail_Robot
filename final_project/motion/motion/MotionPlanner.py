@@ -4,7 +4,7 @@ from moveit_msgs.action import ExecuteTrajectory, MoveGroup
 
 from moveit_msgs.msg import BoundingVolume, Constraints, JointConstraint
 
-from moveit_msgs.msg import OrientationConstraint, PositionConstraint
+from moveit_msgs.msg import MoveItErrorCodes, OrientationConstraint, PositionConstraint
 
 from moveit_msgs.srv import GetCartesianPath
 
@@ -120,7 +120,7 @@ class MotionPlanner():
             joint_constraint.position = position
             joint_constraint.tolerance_above = 0.01
             joint_constraint.tolerance_below = 0.01
-            joint_constraint.weight = 1.0
+            joint_constraint.weight = 10.0
             constraint.joint_constraints.append(joint_constraint)
 
         goal.request.goal_constraints.append(constraint)
@@ -237,6 +237,22 @@ class MotionPlanner():
         goal.planning_options.plan_only = execute_later
 
         return self._client.send_goal_async(goal)
+
+    # BEGIN_CITATION
+
+    async def execute_trajectory(self, traj):
+        goal = ExecuteTrajectory.Goal()
+        goal.trajectory = traj
+
+        goal_handle = await self._cli_traj.send_goal_async(goal)
+
+        if not goal_handle.accepted:
+            return False
+
+        resp = await goal_handle.get_result_async()
+        return resp.result.error_code.val == MoveItErrorCodes.SUCCESS
+
+    # END_CITATION
 
     def plan_named_config(self, start_config: JointState, named_config: str, execute_later: bool):
         """
