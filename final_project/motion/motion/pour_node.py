@@ -106,7 +106,7 @@ class PourNode(Node):
         self.declare_parameter('lower_distance', 0.10) # TODO: UPDATE
         self.declare_parameter('lift_distance', 0.1) # TODO: UPDATE
         self.declare_parameter('backup_vertical_distance', 0.2) # TODO: UPDATE
-        self.declare_parameter('backup_horizontal_distance', 0.12) # TODO: UPDATE
+        self.declare_parameter('backup_horizontal_distance', 0.14) # TODO: UPDATE
         self.declare_parameter('end_effector_link', 'fer_hand_tcp')
         # Rotating the hand to make the fingers point sideways to pick up bottle.
         self.declare_parameter('grasp_orientation', [-0.5, 
@@ -198,7 +198,7 @@ class PourNode(Node):
         self.table_position = self.get_parameter('table_position').value
         self.table_size = self.get_parameter('table_size').value
 
-        self.mixer_position = [0.6604, -0.3048, self.table_width+0.01]
+        self.mixer_position = [0.6745, -0.3048, self.table_width+0.03]
         self.declare_parameter('mixer_grasp_orientation', [1.0, 0.0, 0.0, 0.0])
         self.mixer_grasp_orientation = self.get_parameter('mixer_grasp_orientation').value
         
@@ -312,7 +312,8 @@ class PourNode(Node):
         self.positions = self.det.get_positions()
         self.get_logger().info(f"POSITIONS: {self.positions}")
 
-        self.bottle_position1 = list(self.positions['Bottle_Gray'])
+        self.bottle_position1 = list(self.positions['Bottle_Pink'])
+        # self.bottle_position1 = list(self.positions['Bottle_Gray'])
         self.bottle_position1[0] = self.bottle_position1[0] - self.bottle_x_offset # offset x for vision
         self.bottle_position1[1] = self.bottle_position1[1] + self.bottle_y_offset # offset y for vision
         self.bottle_position1[2] = self.bottle_z_pos  # offset z for vision
@@ -494,11 +495,11 @@ class PourNode(Node):
         """
         return await self.send_gripper_goal(self.open_width / 2.0, 0.0, 'open')
 
-    async def grasp(self):
+    async def grasp(self, force: float=70.0):
         goal = Grasp.Goal()
         goal.width = 0.04
         goal.speed = 0.05
-        goal.force = 70.0
+        goal.force = force
         goal.epsilon.inner = 0.01
         goal.epsilon.outer = 0.01
 
@@ -570,7 +571,7 @@ class PourNode(Node):
 
         if self.succeeded(result):
             self.get_logger().info(f'Moved to the {label}.')
-            # await self.sleep(0.3)  # let joint states and tf catch up
+            await self.sleep(0.3)  # let joint states and tf catch up
             return True
         self.get_logger().error(
             f'Move to the {label} failed (MoveIt error code {result.result.error_code.val}).')
@@ -610,7 +611,7 @@ class PourNode(Node):
 
         if self.succeeded(result):
             self.get_logger().info(f'Moved to the {label}.')
-            # await self.sleep(0.3)  # let joint states and tf catch up
+            await self.sleep(0.3)  # let joint states and tf catch up
             return True
         self.get_logger().error(
             f'Move to the {label} failed (MoveIt error code {result.result.error_code.val}).')
@@ -653,7 +654,7 @@ class PourNode(Node):
 
         if self.succeeded(result):
             self.get_logger().info(f'Moved to the {label}.')
-            # await self.sleep(0.3)  # let joint states and tf catch up
+            await self.sleep(0.3)  # let joint states and tf catch up
             return True
         self.get_logger().error(
             f'Move to the {label} failed (MoveIt error code {result.result.error_code.val}).')
@@ -682,7 +683,7 @@ class PourNode(Node):
         target.position.z += dz
 
         # Straight-line path that keeps the current orientation.
-        plan = await self.planner.plan_cartesian([target], current_joints, execute_later=True)
+        plan = await self.planner.plan_cartesian([target], current_joints, speed=0.2, execute_later=True)
 
         if plan.error_code.val != MoveItErrorCodes.SUCCESS or plan.fraction < 0.999:
             self.get_logger().error(
@@ -880,7 +881,7 @@ class PourNode(Node):
                                    self.cup_position[1],
                                    self.cup_position[2]])
         pour_setup = self.pour.pour_setup(cup_pose)
-        pour_setup.pose.position.y = pour_setup.pose.position.y - 0.075
+        pour_setup.pose.position.y = pour_setup.pose.position.y - 0.1
 
         log.info(f"AFTER pour: {pour}")
 
@@ -960,7 +961,7 @@ class PourNode(Node):
         mixer_pose_above_cup = self.make_pose([self.cup_position[0],
                                    self.cup_position[1],
                                    self.cup_position[2] + 0.15],
-                                   [0.0, np.sin(np.pi / 4.0), 0.0, np.sin(np.pi / 4.0)])
+                                   [np.sin(np.pi / 4.0), 0.0, np.sin(np.pi / 4.0), 0.0])
         
         mixer_pose_in_cup = self.make_pose([self.cup_position[0],
                                             self.cup_position[1],
@@ -976,24 +977,24 @@ class PourNode(Node):
             return False, 'Failed to move to mixer pose.'
 
         log.info('close gripper.')
-        if not await self.close_gripper():
+        if not await self.grasp(force=50.0):
             return False, 'Failed to close gripper'
 
         log.info('pick up mixer.')
         if not await self.move_vertical(self.backup_vertical_distance):
-            return False, 'Failed to close gripper'
+            return False, 'Failed to move up'
 
         log.info('pick up mixer.')
         if not await self.move_to_pose(mixer_pose_above_cup, 'mixer_pose.', speed=0.1):
-            return False, 'Failed to close gripper'
+            return False, 'Failed to move above cup'
 
         log.info('pick up mixer.')
         if not await self.move_to_pose_cartesian(mixer_pose_in_cup, 'mixer_pose.', speed=0.1):
-            return False, 'Failed to close gripper'
+            return False, 'Failed to move into cup'
 
         log.info('pick up mixer.')
         if not await self.move_to_pose_cartesian(mixer_pose_above_cup, 'mixer_pose.', speed=0.1):
-            return False, 'Failed to close gripper'
+            return False, 'Failed to move back above cup'
         
     async def set_bottle_callback(self, request, response):
         """
@@ -1200,6 +1201,8 @@ class PourNode(Node):
         else:
             self.get_logger().error(message)       
 
+        response.success = success
+        response.message = message
         return response
 
     async def make_virgin_sunrise_callback(self, request, response):
@@ -1223,8 +1226,8 @@ class PourNode(Node):
         await self.update_positions()
         await self.reset_scene()
 
-        order = [2, 3]
-        pour_times = [4.0, 1.0] # how long to pour in seconds
+        order = [3, 2]
+        pour_times = [7.0, 0.0] # how long to pour in seconds
         
         for i in range(len(order)):
             try:
@@ -1241,6 +1244,8 @@ class PourNode(Node):
         else:
             self.get_logger().error(message)       
 
+        response.success = success
+        response.message = message
         return response
 
     async def make_paloma_callback(self, request, response):
@@ -1264,8 +1269,8 @@ class PourNode(Node):
         await self.update_positions()
         await self.reset_scene()
 
-        order = [1, 0]
-        pour_times = [3.5, 1.75] # how long to pour in seconds
+        order = [1, 0, 2]
+        pour_times = [4.0, 4.0, 0.0] # how long to pour in seconds
         
         for i in range(len(order)):
             try:
@@ -1277,11 +1282,20 @@ class PourNode(Node):
                 success, message = False, f'Unexpected error: {err}' 
                 return response
 
+        try:
+            success, message = await self.mix()
+        except Exception as err:  # report the problem rather than leave the caller hanging
+            self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
+            success, message = False, f'Unexpected error: {err}' 
+            return response
+
         if success:
             self.get_logger().info(message)
         else:
             self.get_logger().error(message)       
 
+        response.success = success
+        response.message = message
         return response
 
     async def make_shirley_temple_callback(self, request, response):
@@ -1305,7 +1319,7 @@ class PourNode(Node):
         await self.reset_scene()
 
         order = [0, 2]
-        pour_times = [4.0, 1.0] # how long to pour in seconds
+        pour_times = [8.0, 0.0] # how long to pour in seconds
         
         for i in range(len(order)):
             try:
@@ -1322,6 +1336,8 @@ class PourNode(Node):
         else:
             self.get_logger().error(message)       
 
+        response.success = success
+        response.message = message
         return response
 
     async def make_citrus_fizz_callback(self, request, response):
@@ -1369,6 +1385,8 @@ class PourNode(Node):
         else:
             self.get_logger().error(message)       
 
+        response.success = success
+        response.message = message
         return response
 
     async def make_gray_drink_callback(self, request, response):
@@ -1416,8 +1434,9 @@ class PourNode(Node):
         else:
             self.get_logger().error(message)       
 
+        response.success = success
+        response.message = message
         return response
-
 
 
 def main(args=None):

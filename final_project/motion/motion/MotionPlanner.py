@@ -137,8 +137,8 @@ class MotionPlanner():
         goal.request.max_velocity_scaling_factor = speed
         goal.request.max_acceleration_scaling_factor = 0.1
         # END_CITATION
-        if start_config is not None:
-            goal.request.start_state.joint_state = start_config
+        # if start_config is not None:
+        #     goal.request.start_state.joint_state = start_config
 
         sphere = SolidPrimitive(type=SolidPrimitive.SPHERE, dimensions=[0.01])
         goal_pose = Pose()
