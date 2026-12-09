@@ -41,7 +41,7 @@ BAND_COLORS = {
     "Blue": ((100, 100, 50), (125, 255, 255)),
 }
 # The band is in the bottom part of the bottle's box:
-BAND_TOP, BAND_BOTTOM = 0.20, 0.01
+BAND_TOP, BAND_BOTTOM = 0.13, 0.05
 # m: bottles further apart than this in x are different bottles
 BOTTLE_SPACING = 0.08
 # frames an object must be seen in to be reported
@@ -79,14 +79,20 @@ def tape_center(img, x1, y1, x2, y2):
     rect = (x1 + best[0], y1 + best[1], best[2], best[3])
     return (rect[0] + rect[2] // 2, rect[1] + rect[3] // 2), rect
 
+def band_roi(x1, y1, x2, y2):
+    """Pixel rect (left, top, right, bottom) of the strip at the bottom of a bottle's box
+    where band_color looks for the tape band (set by BAND_TOP and BAND_BOTTOM)."""
+    x1, y1, x2, y2 = max(int(x1), 0), max(int(y1), 0), int(x2), int(y2)
+    bh = y2 - y1
+    return x1, max(int(y2 - BAND_TOP * bh), 0), x2, max(int(y2 - BAND_BOTTOM * bh), 0)
 
 def band_color(img, x1, y1, x2, y2):
     """Color name of the tape band at the bottom of a bottle's box: a BAND_COLORS key, or "Gray"
     when no colored band is found. A band is a wide, thin strip of one color, so the square
     blue block tape higher up is not mistaken for it."""
-    x1, y1, x2, y2 = max(int(x1), 0), max(int(y1), 0), int(x2), int(y2)
-    bw, bh = x2 - x1, y2 - y1
-    roi = img[max(int(y2 - BAND_TOP * bh), 0):max(int(y2 - BAND_BOTTOM * bh), 0), x1:x2]
+    bx1, by1, bx2, by2 = band_roi(x1, y1, x2, y2)
+    bw = bx2 - bx1
+    roi = img[by1:by2, bx1:bx2]
     if roi.size == 0:
         return "Gray"
     hsv = cv.cvtColor(roi, cv.COLOR_BGR2HSV)
@@ -260,7 +266,7 @@ class Detector:
         self.pipe.stop()
         cv.destroyAllWindows()
 
-    def _one_frame(self):
+    def one_frame(self):
         """Detections in one frame: a list of (class name, xyz in base frame, band color or None)."""
         aligned = self.align.process(self.pipe.wait_for_frames())
         color, depth = aligned.get_color_frame(), aligned.get_depth_frame()
@@ -281,6 +287,9 @@ class Detector:
             z = None
             band = None
             if name == "Bottle":
+                if self.show:
+                    bx1, by1, bx2, by2 = band_roi(x1, y1, x2, y2)
+                    cv.rectangle(annotated, (bx1, by1), (bx2, by2), (255, 0, 255), 1)
                 found = tape_center(img, x1, y1, x2, y2)
                 if found is None:
                     continue
@@ -329,7 +338,7 @@ class Detector:
         samples = []
         end = time.monotonic() + seconds
         while time.monotonic() < end:
-            samples += self._one_frame()
+            samples += self.one_frame()
 
         by_name, bottles = {}, []
         for name, xyz, band in samples:
