@@ -8,8 +8,8 @@ over a barrier, and dropping the block on the other side of the barrier.
 ## Quickstart
 1. ssh into station and run `ros2 launch franka_fer_moveit_config real.launch.py use_rviz:=false robot_ip:=panda.robot` to start the controllers and moveit.
 2. On laptop, run `ros2 launch franka_fer_moveit_config moveit_rviz.launch.py robot_ip:=panda.robot` to launch Rviz.
-3. In a separate terminal, run `ros2 run motion pour_node` to run pick_node.
-4.In a third terminal, run `ros2 service call /make_drink std_srvs/srv/Trigger` to start the task.
+3. In a separate terminal, run `ros2 run motion pour_node` to run pour_node.
+4. In a third terminal, run `ros2 service call /make_drink std_srvs/srv/Trigger` to start the task.
 
 ## Nodes and Launch files
 
