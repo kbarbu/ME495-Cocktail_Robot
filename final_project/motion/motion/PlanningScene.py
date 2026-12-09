@@ -97,6 +97,15 @@ class PlanningScene:
         radius = 0.085/2
         cylinder.dimensions = [height, radius]
 
+        lip = SolidPrimitive()
+        lip.type = SolidPrimitive.BOX
+        lip.dimensions = [size[0],size[1]+0.0762,0.00635]
+
+        lip_pose = Pose()
+        lip_pose.position.x, lip_pose.position.y, lip_pose.position.z = pos
+        lip_pose.position.z = lip_pose.position.z - 0.02 # shift under box
+        lip_pose.orientation.w = 1.0
+
         cylinder_pose = Pose()
         cylinder_pose.position.x, cylinder_pose.position.y, cylinder_pose.position.z = pos
         offset_box_to_cyl = 0.02  # dist from center of box to cylinder
@@ -107,8 +116,10 @@ class PlanningScene:
 
         bottle.primitives.append(box)
         bottle.primitives.append(cylinder)
+        bottle.primitives.append(lip)
         bottle.primitive_poses.append(box_pose)
         bottle.primitive_poses.append(cylinder_pose)
+        bottle.primitive_poses.append(lip_pose)
         bottle.operation = operation
         return bottle
 

@@ -190,20 +190,6 @@ class MotionPlanner():
             oc.header.frame_id = goal_config.header.frame_id
             constraint.orientation_constraints.append(oc)
 
-        # constrain pathing to in front of robot
-        # center_pose = Pose()
-        # center_pose.position.x = 0.46
-        # center_pose.position.y = 0
-        # center_pose.position.z = 0.46
-        # center_pose.orientation.w = 1.0
-        # general_path_box = SolidPrimitive(type=SolidPrimitive.BOX, dimensions=[1.2,1.2,1.2])
-        # general_pc = PositionConstraint(
-        #     link_name='fer_hand_tcp',
-        #     constraint_region=BoundingVolume(primitives=[general_path_box], primitive_poses=[center_pose]),
-        #     weight=10.0
-        # )
-        # path_constraint.position_constraints.append(general_pc)
-
 
         if parallel:
             poc = OrientationConstraint(
