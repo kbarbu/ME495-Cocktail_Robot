@@ -1,7 +1,6 @@
 """
-detector.py: find the cup and bottles with the RealSense + YOLO and return their
-positions in the robot BASE frame in meters.
-
+Find the objects with the RealSense & YOLO and return their positions in the robot frame.
+Usage:
     from motion.detector import Detector
 
     det = Detector()
@@ -11,18 +10,19 @@ positions in the robot BASE frame in meters.
 
 Bottles are named by the color of the tape band at the bottom: Bottle_Pink, Bottle_Yellow,
 Bottle_Red, Bottle_Blue, and Bottle_Gray.
-"""
-import json
-import time
-from collections import Counter
-from pathlib import Path
 
+"""
+
+from collections import Counter
+import json
+from pathlib import Path
+import time
+
+from ament_index_python.packages import get_package_share_directory
 import cv2 as cv
 import numpy as np
 import pyrealsense2 as rs
 from ultralytics import YOLO
-
-from ament_index_python.packages import get_package_share_directory
 
 HERE = Path(__file__).parent
 # blue painter's tape, HSV (low, high)
@@ -41,7 +41,7 @@ BAND_COLORS = {
     "Blue": ((100, 100, 50), (125, 255, 255)),
 }
 # The band is in the bottom part of the bottle's box:
-BAND_TOP, BAND_BOTTOM = 0.13, 0.05
+BAND_TOP, BAND_BOTTOM = 0.13, 0.04
 # m: bottles further apart than this in x are different bottles
 BOTTLE_SPACING = 0.08
 # frames an object must be seen in to be reported
@@ -80,16 +80,19 @@ def tape_center(img, x1, y1, x2, y2):
     return (rect[0] + rect[2] // 2, rect[1] + rect[3] // 2), rect
 
 def band_roi(x1, y1, x2, y2):
-    """Pixel rect (left, top, right, bottom) of the strip at the bottom of a bottle's box
-    where band_color looks for the tape band (set by BAND_TOP and BAND_BOTTOM)."""
+    """
+    Pixel rect (left, top, right, bottom) of the strip at the bottom of a bottle's box.
+
+    """
     x1, y1, x2, y2 = max(int(x1), 0), max(int(y1), 0), int(x2), int(y2)
     bh = y2 - y1
     return x1, max(int(y2 - BAND_TOP * bh), 0), x2, max(int(y2 - BAND_BOTTOM * bh), 0)
 
 def band_color(img, x1, y1, x2, y2):
-    """Color name of the tape band at the bottom of a bottle's box: a BAND_COLORS key, or "Gray"
-    when no colored band is found. A band is a wide, thin strip of one color, so the square
-    blue block tape higher up is not mistaken for it."""
+    """
+    Color name of the tape band at the bottom of a bottle's YOLO box.
+
+    """
     bx1, by1, bx2, by2 = band_roi(x1, y1, x2, y2)
     bw = bx2 - bx1
     roi = img[by1:by2, bx1:bx2]
@@ -109,7 +112,13 @@ def band_color(img, x1, y1, x2, y2):
 
 
 def norm(ell):
-    """Make axis 1 the long one, so the axes and angle do not swap between frames."""
+    """
+    Make axis 1 the long one, so the axes and angle do not swap between frames.
+
+    Args:
+    ----
+    ell (): 
+    """
     (cx, cy), (a, b), ang = ell
     if a < b:
         a, b, ang = b, a, ang + 90
@@ -127,8 +136,11 @@ def ellipse_residual(pts, ell):
 
 
 def cup_rim(img, x1, y1, x2, y2, prev=None):
-    """Best-fitting rim ellipse ((u, v), (axis1, axis2), angle) in full-image pixels, or None.
-    Prefers one near `prev` (last frame's rim) so it does not switch between contours."""
+    """
+    Best-fitting rim ellipse ((u, v), (axis1, axis2), angle) in full-image pixels, or None.
+    Prefers one near `prev` (last frame's rim) so it does not switch between contours.
+
+    """
     x1, y1, x2, y2 = max(int(x1), 0), max(int(y1), 0), int(x2), int(y2)
     bw = x2 - x1
     # the rim is in the upper half of the box
@@ -231,8 +243,11 @@ def rim_depth(depth_m, ellipse):
 
 
 def robust_xyz(points, trim=0.3):
-    """Per-axis mean after dropping the lowest and highest `trim` fraction of the samples.
-    Steadier than a median (which snaps to the sensor's 1 mm steps) and still ignores outliers."""
+    """
+    Per-axis mean after dropping the lowest and highest `trim` fraction of the samples.
+    Steadier than a median (which snaps to the sensor's 1 mm steps) and still ignores outliers.
+
+    """
     a = np.sort(np.array(points), axis=0)
     k = int(len(a) * trim)
     return tuple(float(v) for v in a[k:len(a) - k].mean(axis=0))
