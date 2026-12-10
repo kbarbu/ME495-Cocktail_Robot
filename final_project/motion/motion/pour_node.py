@@ -324,6 +324,7 @@ class PourNode(Node):
                                  self.bottle_position3, self.bottle_position4]
 
         self.cup_position = list(self.positions['Cup'])
+        # self.cup_position[0] = self.cup_position[0] - 0.01
 
         self.get_logger().info(f"UPDATED BOTTLE 1 POSITION W OFFSET: {self.bottle_position1}")
 
@@ -1067,19 +1068,19 @@ class PourNode(Node):
                 success, message = False, f'Unexpected error: {err}' 
                 return response
 
-        try:
-            success, message = await self.mix()
-        except Exception as err:  # report the problem rather than leave the caller hanging
-            self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
-            success, message = False, f'Unexpected error: {err}' 
-            return response
+        # try:
+        #     success, message = await self.mix()
+        # except Exception as err:  # report the problem rather than leave the caller hanging
+        #     self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
+        #     success, message = False, f'Unexpected error: {err}' 
+        #     return response
 
-        try:
-            success, message = await self.home()
-        except Exception as err:  # report the problem rather than leave the caller hanging
-            self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
-            success, message = False, f'Unexpected error: {err}' 
-            return response
+        # try:
+        #     success, message = await self.home()
+        # except Exception as err:  # report the problem rather than leave the caller hanging
+        #     self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
+        #     success, message = False, f'Unexpected error: {err}' 
+        #     return response
 
 
         if success:
@@ -1125,19 +1126,19 @@ class PourNode(Node):
                 success, message = False, f'Unexpected error: {err}' 
                 return response
 
-        try:
-            success, message = await self.mix()
-        except Exception as err:  # report the problem rather than leave the caller hanging
-            self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
-            success, message = False, f'Unexpected error: {err}' 
-            return response
+        # try:
+        #     success, message = await self.mix()
+        # except Exception as err:  # report the problem rather than leave the caller hanging
+        #     self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
+        #     success, message = False, f'Unexpected error: {err}' 
+        #     return response
 
-        try:
-            success, message = await self.home()
-        except Exception as err:  # report the problem rather than leave the caller hanging
-            self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
-            success, message = False, f'Unexpected error: {err}' 
-            return response
+        # try:
+        #     success, message = await self.home()
+        # except Exception as err:  # report the problem rather than leave the caller hanging
+        #     self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
+        #     success, message = False, f'Unexpected error: {err}' 
+        #     return response
 
 
         if success:
@@ -1182,26 +1183,26 @@ class PourNode(Node):
                 success, message = False, f'Unexpected error: {err}' 
                 return response
 
-        try:
-            success, message = await self.home()
-        except Exception as err:  # report the problem rather than leave the caller hanging
-            self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
-            success, message = False, f'Unexpected error: {err}' 
-            return response
+        # try:
+        #     success, message = await self.home()
+        # except Exception as err:  # report the problem rather than leave the caller hanging
+        #     self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
+        #     success, message = False, f'Unexpected error: {err}' 
+        #     return response
 
-        try:
-            success, message = await self.mix()
-        except Exception as err:  # report the problem rather than leave the caller hanging
-            self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
-            success, message = False, f'Unexpected error: {err}' 
-            return response
+        # try:
+        #     success, message = await self.mix()
+        # except Exception as err:  # report the problem rather than leave the caller hanging
+        #     self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
+        #     success, message = False, f'Unexpected error: {err}' 
+        #     return response
 
-        try:
-            success, message = await self.home()
-        except Exception as err:  # report the problem rather than leave the caller hanging
-            self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
-            success, message = False, f'Unexpected error: {err}' 
-            return response
+        # try:
+        #     success, message = await self.home()
+        # except Exception as err:  # report the problem rather than leave the caller hanging
+        #     self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
+        #     success, message = False, f'Unexpected error: {err}' 
+        #     return response
 
 
         if success:
@@ -1246,19 +1247,19 @@ class PourNode(Node):
                 success, message = False, f'Unexpected error: {err}' 
                 return response
             
-        try:
-            success, message = await self.mix()
-        except Exception as err:  # report the problem rather than leave the caller hanging
-            self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
-            success, message = False, f'Unexpected error: {err}' 
-            return response
+        # try:
+        #     success, message = await self.mix()
+        # except Exception as err:  # report the problem rather than leave the caller hanging
+        #     self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
+        #     success, message = False, f'Unexpected error: {err}' 
+        #     return response
 
-        try:
-            success, message = await self.home()
-        except Exception as err:  # report the problem rather than leave the caller hanging
-            self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
-            success, message = False, f'Unexpected error: {err}' 
-            return response
+        # try:
+        #     success, message = await self.home()
+        # except Exception as err:  # report the problem rather than leave the caller hanging
+        #     self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
+        #     success, message = False, f'Unexpected error: {err}' 
+        #     return response
 
         if success:
             self.get_logger().info(message)
@@ -1286,8 +1287,8 @@ class PourNode(Node):
             Trigger.Response: Indicates whether the requested operations succeeded.
 
         """
-        await self.update_positions()
-        await self.reset_scene()
+        # await self.update_positions()
+        # await self.reset_scene()
 
         order = [] # gray bottle is 0
         pour_times = [] # how long to pour in seconds
@@ -1309,12 +1310,12 @@ class PourNode(Node):
             success, message = False, f'Unexpected error: {err}' 
             return response
 
-        try:
-            success, message = await self.home()
-        except Exception as err:  # report the problem rather than leave the caller hanging
-            self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
-            success, message = False, f'Unexpected error: {err}' 
-            return response
+        # try:
+        #     success, message = await self.home()
+        # except Exception as err:  # report the problem rather than leave the caller hanging
+        #     self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
+        #     success, message = False, f'Unexpected error: {err}' 
+        #     return response
 
         if success:
             self.get_logger().info(message)

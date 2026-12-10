@@ -145,7 +145,7 @@ class PlanningScene:
 
         cylinder = SolidPrimitive()
         cylinder.type = SolidPrimitive.CYLINDER
-        height = 0.1
+        height = 0.095
         radius = 0.09/2
         cylinder.dimensions = [height, radius]
 
