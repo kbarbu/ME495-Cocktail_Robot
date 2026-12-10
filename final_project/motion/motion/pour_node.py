@@ -140,7 +140,7 @@ class PourNode(Node):
 
         self.declare_parameter('bottle_x_offset', 0.055)
         self.bottle_x_offset = self.get_parameter('bottle_x_offset').value
-        self.declare_parameter('bottle_y_offset', 0.015)
+        self.declare_parameter('bottle_y_offset', 0.02)
         self.bottle_y_offset = self.get_parameter('bottle_y_offset').value
         self.declare_parameter('bottle_z_offset', 0.015)
         self.bottle_z_offset = self.get_parameter('bottle_z_offset').value
@@ -198,7 +198,7 @@ class PourNode(Node):
         self.table_position = self.get_parameter('table_position').value
         self.table_size = self.get_parameter('table_size').value
 
-        self.mixer_position = [0.6745, -0.3048, self.table_width+0.03]
+        self.mixer_position = [0.6745, -0.3048, self.table_width+0.02]
         self.declare_parameter('mixer_grasp_orientation', [1.0, 0.0, 0.0, 0.0])
         self.mixer_grasp_orientation = self.get_parameter('mixer_grasp_orientation').value
         
@@ -221,19 +221,6 @@ class PourNode(Node):
         # its own callback group so that it never blocks the callbacks it is
         # waiting for, which all live in the node's default group.
         self.pick_group = MutuallyExclusiveCallbackGroup()
-        self.bottle_set_service = self.create_service(Trigger, 'set_bottle', self.set_bottle_callback,
-                                                callback_group=self.pick_group)
-        self.pick_bottle_service = self.create_service(Trigger, 'pick_bottle', self.pick_bottle_callback,
-                                                callback_group=self.pick_group)
-        self.pour_set_service = self.create_service(Trigger, 'set_pour', self.set_pour_callback,
-                                                callback_group=self.pick_group)
-        self.pour_service = self.create_service(Trigger, 'pour', self.pour_callback,
-                                                callback_group=self.pick_group)
-        self.place_bottle_service = self.create_service(Trigger, 'place_bottle', self.place_bottle_callback,
-                                                callback_group=self.pick_group)
-
-        self.make_drink_service = self.create_service(Trigger, 'make_drink', self.make_drink_callback,
-                                                callback_group=self.pick_group)
 
         self.make_virgin_sunrise_service = self.create_service(Trigger, 'make_virgin_sunrise',
                                                                self.make_virgin_sunrise_callback,
@@ -751,6 +738,8 @@ class PourNode(Node):
 
         await self.reset_scene()
 
+        self.home_joints = self.robot_state.get_joint_config()
+
         offset_from_block = 0.06
         self.bottle_setup = self.make_pose([self.bottle_positions[bottle][0],
                                        self.bottle_positions[bottle][1]-offset_from_block,
@@ -810,13 +799,13 @@ class PourNode(Node):
         
         return True, 'Bottle picked up successfully.'
 
-    async def run_pour_set(self):
+    async def run_pour_set(self, bottle):
         log = self.get_logger()
 
         cup_pose = self.make_pose([self.cup_position[0],
                                    self.cup_position[1],
                                    self.cup_position[2]])
-        self.pour_setup = self.pour.pour_setup(cup_pose)
+        self.pour_setup = self.pour.pour_setup(cup_pose, bottle)
 
         log.info(f"self.pour_setup: {self.pour_setup}")
 
@@ -867,7 +856,7 @@ class PourNode(Node):
 
         return True, 'Ready to pour.'
 
-    async def run_pour(self, pour_time):
+    async def run_pour(self, pour_time, bottle):
         log = self.get_logger()
 
         pour = self.pour.pour_orientation()
@@ -880,7 +869,7 @@ class PourNode(Node):
         cup_pose = self.make_pose([self.cup_position[0],
                                    self.cup_position[1],
                                    self.cup_position[2]])
-        pour_setup = self.pour.pour_setup(cup_pose)
+        pour_setup = self.pour.pour_setup(cup_pose, bottle)
         pour_setup.pose.position.y = pour_setup.pose.position.y - 0.1
 
         log.info(f"AFTER pour: {pour}")
@@ -948,8 +937,17 @@ class PourNode(Node):
 
         return True, 'Bottle placed.'
 
+    async def home(self):
+        log = self.get_logger()
+
+        log.info('go home.')
+        if not await self.move_to_joints(self.home_joints, 'mixer_pose_above.', speed=0.1):
+            return False, 'Failed to move to home.'
+
     async def mix(self):
         log = self.get_logger()
+
+        # offset cup position (further left in scene than in world)
 
         mixer_pose_above = self.make_pose([self.mixer_position[0],
                                      self.mixer_position[1],
@@ -958,22 +956,26 @@ class PourNode(Node):
 
         mixer_pose = self.make_pose(self.mixer_position, self.mixer_grasp_orientation)
 
-        mixer_pose_above_cup = self.make_pose([self.cup_position[0],
-                                   self.cup_position[1],
-                                   self.cup_position[2] + 0.15],
-                                   [np.sin(np.pi / 4.0), 0.0, np.sin(np.pi / 4.0), 0.0])
+        mixer_pose_above_cup = self.make_pose([self.cup_position[0] - 0.03,
+                                               self.cup_position[1] + 0.05,
+                                               self.cup_position[2] + 0.25],
+                                            #    [-0.5, 0.5, 0.5, 0.5])
+                                                [0.5, -0.5, 0.5, 0.5])
+                                        #    [np.sin(np.pi / 4.0), 0.0, np.sin(np.pi / 4.0), 0.0])
         
-        mixer_pose_in_cup = self.make_pose([self.cup_position[0],
-                                            self.cup_position[1],
-                                            self.cup_position[2] - 0.05],
-                                            [0.0, np.sin(np.pi / 4.0), 0.0, np.sin(np.pi / 4.0)])
+        mixer_pose_in_cup = self.make_pose([self.cup_position[0] - 0.03,
+                                            self.cup_position[1] + 0.05,
+                                            self.cup_position[2] + 0.03],
+                                            # [-0.5, 0.5, 0.5, 0.5])
+                                            [0.5, -0.5, 0.5, 0.5])
+                                            # [0.0, np.sin(np.pi / 4.0), 0.0, np.sin(np.pi / 4.0)])
 
         log.info('move to above mixer.')
         if not await self.move_to_pose(mixer_pose_above, 'mixer_pose_above.', speed=0.1):
             return False, 'Failed to move to above mixer pose.'
 
         log.info('picking up mixer.')
-        if not await self.move_to_pose(mixer_pose, 'mixer_pose.', speed=0.1):
+        if not await self.move_to_pose_cartesian(mixer_pose, 'mixer_pose.', speed=0.1):
             return False, 'Failed to move to mixer pose.'
 
         log.info('close gripper.')
@@ -984,169 +986,25 @@ class PourNode(Node):
         if not await self.move_vertical(self.backup_vertical_distance):
             return False, 'Failed to move up'
 
-        log.info('pick up mixer.')
+        log.info('move above cup.')
+        log.info(f"move above cup: {mixer_pose_above_cup}")
         if not await self.move_to_pose(mixer_pose_above_cup, 'mixer_pose.', speed=0.1):
             return False, 'Failed to move above cup'
 
-        log.info('pick up mixer.')
+        log.info(f"move into cup: {mixer_pose_in_cup}")
+        log.info('move into cup.')
         if not await self.move_to_pose_cartesian(mixer_pose_in_cup, 'mixer_pose.', speed=0.1):
             return False, 'Failed to move into cup'
 
-        log.info('pick up mixer.')
+        log.info('move back above cup.')
         if not await self.move_to_pose_cartesian(mixer_pose_above_cup, 'mixer_pose.', speed=0.1):
             return False, 'Failed to move back above cup'
         
-    async def set_bottle_callback(self, request, response):
-        """
-        Handle a request to perform the pick-and-place task.
-
-        Args
-        ----
-            request (Trigger.Request): Incoming request to start the task.
-            response (Trigger.Response): Response to populate with the result.
-
-        Returns
-        -------
-            Trigger.Response: Indicates whether the requested operations succeeded.
-
-        """
-        try:
-            success, message = await self.run_bottle_set(0) # hardcoded first bottle
-        except Exception as err:  # report the problem rather than leave the caller hanging
-            self.get_logger().error(f'Bottle_set raised an exception: {err!r}')
-            success, message = False, f'Unexpected error: {err}'
-
-        if success:
-            self.get_logger().info(message)
-        else:
-            self.get_logger().error(message)
-
-        response.success = success
-        response.message = message
-        return response
-
-    async def pick_bottle_callback(self, bottle, request, response):
-        """
-        Handle a request to perform the pick-and-place task.
-
-        Args
-        ----
-            request (Trigger.Request): Incoming request to start the task.
-            response (Trigger.Response): Response to populate with the result.
-
-        Returns
-        -------
-            Trigger.Response: Indicates whether the requested operations succeeded.
-
-        """
-        try:
-            success, message = await self.run_pick_bottle(bottle)
-        except Exception as err:  # report the problem rather than leave the caller hanging
-            self.get_logger().error(f'Pick_bottle raised an exception: {err!r}')
-            success, message = False, f'Unexpected error: {err}'
-
-        if success:
-            self.get_logger().info(message)
-        else:
-            self.get_logger().error(message)
-
-        response.success = success
-        response.message = message
-        return response
-
-    async def set_pour_callback(self, request, response):
-        """
-        Handle a request to perform the pick-and-place task.
-
-        Args
-        ----
-            request (Trigger.Request): Incoming request to start the task.
-            response (Trigger.Response): Response to populate with the result.
-
-        Returns
-        -------
-            Trigger.Response: Indicates whether the requested operations succeeded.
-
-        """
-        try:
-            success, message = await self.run_pour_set()
-        except Exception as err:  # report the problem rather than leave the caller hanging
-            self.get_logger().error(f'Pour_set raised an exception: {err!r}')
-            success, message = False, f'Unexpected error: {err}'
-
-        if success:
-            self.get_logger().info(message)
-        else:
-            self.get_logger().error(message)
-
-        response.success = success
-        response.message = message
-        return response
-
-    async def pour_callback(self, request, response):
-        """
-        Handle a request to perform the pick-and-place task.
-
-        Args
-        ----
-            request (Trigger.Request): Incoming request to start the task.
-            response (Trigger.Response): Response to populate with the result.
-
-        Returns
-        -------
-            Trigger.Response: Indicates whether the requested operations succeeded.
-
-        """
-        try:
-            success, message = await self.run_pour()
-        except Exception as err:  # report the problem rather than leave the caller hanging
-            self.get_logger().error(f'Pour raised an exception: {err!r}')
-            success, message = False, f'Unexpected error: {err}'
-
-        if success:
-            self.get_logger().info(message)
-        else:
-            self.get_logger().error(message)
-
-        response.success = success
-        response.message = message
-        return response
-
-    async def place_bottle_callback(self, bottle, request, response):
-        # also think about resetting for next bottle
-        """
-        Handle a request to perform the pick-and-place task.
-
-        Args
-        ----
-            request (Trigger.Request): Incoming request to start the task.
-            response (Trigger.Response): Response to populate with the result.
-
-        Returns
-        -------
-            Trigger.Response: Indicates whether the requested operations succeeded.
-
-        """
-        try:
-            success, message = await self.run_place_bottle(bottle)
-        except Exception as err:  # report the problem rather than leave the caller hanging
-            self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
-            success, message = False, f'Unexpected error: {err}'
-
-        if success:
-            self.get_logger().info(message)
-        else:
-            self.get_logger().error(message)
-
-        response.success = success
-        response.message = message
-        return response
-
     async def pour_bottle(self, bottle, pour_time):
         procedure = [self.run_bottle_set(bottle),
                         self.run_pick_bottle(bottle),
-                        self.run_pour_set(),
-                        self.run_pour(pour_time),
+                        self.run_pour_set(bottle),
+                        self.run_pour(pour_time, bottle),
                         self.run_place_bottle(bottle)]
 
     
@@ -1162,48 +1020,6 @@ class PourNode(Node):
 
 
         return success, message
-    
-
-    async def make_drink_callback(self, request, response):
-        """
-        Handle a request to perform the pick-and-place task.
-        # 0 1 2 3
-        Bottle order: PINK BLUE RED YELLOW
-
-        Args
-        ----
-            request (Trigger.Request): Incoming request to start the task.
-            response (Trigger.Response): Response to populate with the result.
-
-        Returns
-        -------
-            Trigger.Response: Indicates whether the requested operations succeeded.
-
-        """
-        await self.update_positions()
-        await self.reset_scene()
-
-        order = [3, 2, 0, 1]
-        pour_times = [] # how long to pour in seconds
-        
-        for i in range(len(order)):
-            try:
-                success, message = await self.pour_bottle(order[i], pour_times[i])
-                if not success:
-                    break
-            except Exception as err:  # report the problem rather than leave the caller hanging
-                self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
-                success, message = False, f'Unexpected error: {err}' 
-                return response
-
-        if success:
-            self.get_logger().info(message)
-        else:
-            self.get_logger().error(message)       
-
-        response.success = success
-        response.message = message
-        return response
 
     async def make_virgin_sunrise_callback(self, request, response):
         """
@@ -1238,6 +1054,21 @@ class PourNode(Node):
                 self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
                 success, message = False, f'Unexpected error: {err}' 
                 return response
+
+        try:
+            success, message = await self.mix()
+        except Exception as err:  # report the problem rather than leave the caller hanging
+            self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
+            success, message = False, f'Unexpected error: {err}' 
+            return response
+
+        try:
+            success, message = await self.home()
+        except Exception as err:  # report the problem rather than leave the caller hanging
+            self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
+            success, message = False, f'Unexpected error: {err}' 
+            return response
+
 
         if success:
             self.get_logger().info(message)
@@ -1289,6 +1120,14 @@ class PourNode(Node):
             success, message = False, f'Unexpected error: {err}' 
             return response
 
+        try:
+            success, message = await self.home()
+        except Exception as err:  # report the problem rather than leave the caller hanging
+            self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
+            success, message = False, f'Unexpected error: {err}' 
+            return response
+
+
         if success:
             self.get_logger().info(message)
         else:
@@ -1330,6 +1169,21 @@ class PourNode(Node):
                 self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
                 success, message = False, f'Unexpected error: {err}' 
                 return response
+
+        try:
+            success, message = await self.mix()
+        except Exception as err:  # report the problem rather than leave the caller hanging
+            self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
+            success, message = False, f'Unexpected error: {err}' 
+            return response
+
+        try:
+            success, message = await self.home()
+        except Exception as err:  # report the problem rather than leave the caller hanging
+            self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
+            success, message = False, f'Unexpected error: {err}' 
+            return response
+
 
         if success:
             self.get_logger().info(message)
@@ -1379,7 +1233,14 @@ class PourNode(Node):
             self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
             success, message = False, f'Unexpected error: {err}' 
             return response
-        
+
+        try:
+            success, message = await self.home()
+        except Exception as err:  # report the problem rather than leave the caller hanging
+            self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
+            success, message = False, f'Unexpected error: {err}' 
+            return response
+
         if success:
             self.get_logger().info(message)
         else:
@@ -1409,8 +1270,8 @@ class PourNode(Node):
         await self.update_positions()
         await self.reset_scene()
 
-        order = [0] # gray bottle is 0
-        pour_times = [1.0] # how long to pour in seconds
+        order = [] # gray bottle is 0
+        pour_times = [] # how long to pour in seconds
         
         for i in range(len(order)):
             try:
@@ -1428,7 +1289,14 @@ class PourNode(Node):
             self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
             success, message = False, f'Unexpected error: {err}' 
             return response
-        
+
+        try:
+            success, message = await self.home()
+        except Exception as err:  # report the problem rather than leave the caller hanging
+            self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
+            success, message = False, f'Unexpected error: {err}' 
+            return response
+
         if success:
             self.get_logger().info(message)
         else:

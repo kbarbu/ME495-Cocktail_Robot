@@ -21,7 +21,7 @@ class Pour():
 
         self.goal_pose = PoseStamped()
 
-    def pour_setup(self, cup_pose):
+    def pour_setup(self, cup_pose, bottle: float = 0):
         """
         Send the robot to the target pose.
 
@@ -34,6 +34,9 @@ class Pour():
         self.goal_pose.pose.position.x = cup_pose.pose.position.x + self.x_offset
         self.goal_pose.pose.position.y = cup_pose.pose.position.y + self.y_offset
         self.goal_pose.pose.position.z = cup_pose.pose.position.z + self.z_offset
+
+        if bottle == 2:
+            self.goal_pose.pose.position.y = self.goal_pose.pose.position.y + 0.01
 
         self.goal_pose.pose.orientation.x = 0.0
         self.goal_pose.pose.orientation.y = np.sin(np.pi / 4.0)
