@@ -140,7 +140,7 @@ class PourNode(Node):
 
         self.declare_parameter('bottle_x_offset', 0.055)
         self.bottle_x_offset = self.get_parameter('bottle_x_offset').value
-        self.declare_parameter('bottle_y_offset', 0.02)
+        self.declare_parameter('bottle_y_offset', 0.025)
         self.bottle_y_offset = self.get_parameter('bottle_y_offset').value
         self.declare_parameter('bottle_z_offset', 0.015)
         self.bottle_z_offset = self.get_parameter('bottle_z_offset').value
@@ -941,7 +941,7 @@ class PourNode(Node):
         log = self.get_logger()
 
         log.info('go home.')
-        if not await self.move_to_joints(self.home_joints, 'mixer_pose_above.', speed=0.1):
+        if not await self.move_to_joints(self.home_joints, 'mixer_pose_above.'):
             return False, 'Failed to move to home.'
 
     async def mix(self):
@@ -999,6 +999,18 @@ class PourNode(Node):
         log.info('move back above cup.')
         if not await self.move_to_pose_cartesian(mixer_pose_above_cup, 'mixer_pose.', speed=0.1):
             return False, 'Failed to move back above cup'
+
+        log.info('move to above mixer.')
+        if not await self.move_to_pose(mixer_pose_above, 'mixer_pose_above.', speed=0.1):
+            return False, 'Failed to move to above mixer pose.'
+
+        log.info('putting back mixer.')
+        if not await self.move_to_pose_cartesian(mixer_pose, 'mixer_pose.', speed=0.1):
+            return False, 'Failed to replace mixer.'
+
+        log.info('releasing mixer.')
+        if not await self.open_gripper():
+            return False, 'Failed to release mixer'
         
     async def pour_bottle(self, bottle, pour_time):
         procedure = [self.run_bottle_set(bottle),
@@ -1169,6 +1181,13 @@ class PourNode(Node):
                 self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
                 success, message = False, f'Unexpected error: {err}' 
                 return response
+
+        try:
+            success, message = await self.home()
+        except Exception as err:  # report the problem rather than leave the caller hanging
+            self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
+            success, message = False, f'Unexpected error: {err}' 
+            return response
 
         try:
             success, message = await self.mix()

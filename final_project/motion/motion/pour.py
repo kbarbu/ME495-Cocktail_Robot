@@ -12,7 +12,7 @@ class Pour():
         self.node = node
 
         self.node.declare_parameter('x_offset', -0.094)
-        self.node.declare_parameter('y_offset', -0.235)
+        self.node.declare_parameter('y_offset', -0.23)
         self.node.declare_parameter('z_offset', 0.16)
 
         self.x_offset = self.node.get_parameter('x_offset').value
