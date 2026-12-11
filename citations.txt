@@ -1,0 +1,37 @@
+[1] GPT-6 (ChatGPT/Codex). OpenAI. Used On: December 4 and 10, 2026.
+    Summary (with AI): Codex assisted with designing and implementing the
+    passive AprilTag camera calibration tools, inspecting robot transforms,
+    and writing offline checks, tests, and lab instructions. During the
+    review, it explained the calibration code, simplified the preview key
+    comparisons, and helped with docstrings, citations, lint fixes, and ROS
+    build and test verification for cli.py, depth_check.py, and mount_fit.py.
+
+[16] OpenCV, Camera Calibration and 3D Reconstruction, calibrateRobotWorldHandEye.
+    https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html
+    Used for the solver call and its input and output transform conventions in mount_fit.py.
+
+[17] OpenCV, Camera Calibration and 3D Reconstruction, solvePnPGeneric and SOLVEPNP_IPPE_SQUARE.
+    https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html
+    Used for square-tag pose estimation and the required object point order in vision.py.
+
+[18] OpenCV, AprilTag dictionaries and marker detection through the ArUco API.
+    https://docs.opencv.org/4.x/de/d67/group__objdetect__aruco.html
+    https://docs.opencv.org/4.x/d5/dae/tutorial_aruco_detection.html
+    Used for the DICT_APRILTAG_* dictionaries with ArucoDetector in vision.py
+    and for generating a 36h11 AprilTag in test_calibration.py.
+
+[19] OpenCV, Geometric Image Transformations and Operations on Arrays.
+    https://docs.opencv.org/4.x/da/d54/group__imgproc__transform.html
+    https://docs.opencv.org/4.x/d2/de8/group__core__array.html
+    Used for getPerspectiveTransform and perspectiveTransform to select depth points
+    inside the tag face and recover the tag center pixel in depth_check.py.
+
+[20] Mili I. Shah, Solving the Robot-World/Hand-Eye Calibration Problem Using the
+    Kronecker Product. Journal of Mechanisms and Robotics, 5(3), 2013.
+    https://www.nist.gov/publications/solving-robot-worldhand-eye-calibration-problem-using-kronecker-product
+    Original method implemented by OpenCV's Shah solver called in mount_fit.py.
+
+[23] GPT-6 (ChatGPT/Codex). OpenAI. Used On: December 10, 2026.
+    Assisted with reviewing test_pour_interfaces.py, updating the missing-detection
+    test to use the current Paloma callback, documenting the test inputs, and
+    verifying the seven offline cases with mocked detections and motion calls.
