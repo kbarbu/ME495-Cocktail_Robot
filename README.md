@@ -73,3 +73,110 @@ Keep this order: each workspace sits on top of the one before it.
 - Only one program can use the RealSense at a time.
 - `best.pt` (YOLO weights) and `calibration.json` must be next to `detector.py`, or installed
   with the package (see `data_files` in `setup.py`).
+
+## Camera calibration
+
+The demo uses the saved camera-to-robot transform in
+`final_project/motion/motion/models/calibration.json`. Its `Tbc` matrix maps
+RealSense color-camera coordinates in meters into the Franka base frame.
+Use the saved file for the existing camera placement. Run the steps below
+only when collecting a new calibration.
+
+### Set up the camera laptop
+
+Source ROS and the Python workspace from the setup above. Check that the
+same Python environment can load the camera and tag libraries:
+
+```bash
+python3 -c 'import cv2, numpy, scipy, pyrealsense2; from apriltag import apriltag; apriltag("tagStandard41h12")'
+```
+
+If the AprilTag import fails on Ubuntu, run `sudo apt install python3-apriltag`
+and repeat the check. The binding reads the team's Standard41 tag in the lab.
+If SciPy is missing, install it with `sudo apt install python3-scipy`.
+`pyrealsense2` is installed through the Python workspace setup above.
+
+Keep the repository under your ROS workspace's `src/` directory. From the
+workspace root (the directory containing `src/`), build only the
+`camera_calibration` package, source the workspace, and check the command:
+
+```bash
+colcon build --packages-select camera_calibration
+source install/setup.bash
+ros2 run camera_calibration calibrate --help
+```
+
+### Collect a new calibration if needed
+
+Connect the Intel RealSense to the camera laptop, keep the camera fixed,
+and rigidly attach the calibration AprilTag to the gripper.
+Close RealSense Viewer so the calibration tool can open the camera. Use
+the lab station's live Franka transform feed and the same `ROS_DOMAIN_ID`
+on both computers. On the laptop, run `ros2 run tf2_ros tf2_echo base fer_hand_tcp`.
+Check that the timestamps keep advancing and the pose updates after you
+hand-guide the arm. If the feed stops in white-light mode, pause and have
+the lab operator restore it before collecting. Stop the check with Ctrl+C.
+
+The example uses the team's RealSense and AprilTag. Set `CAMERA_SERIAL`
+to your Intel RealSense serial number and `STATION_SSH` to your station login.
+If you use a different AprilTag, update `--family`, `--id`, and `--size` in
+both commands. Measure the tag side between its detection corners in meters.
+The collector uses SSH to match camera timestamps to the station clock.
+
+```bash
+CAMERA_SERIAL=938422076779
+STATION_SSH=student@station.robot
+RUN_DIR="$(mktemp -d)"
+ros2 run camera_calibration calibrate detect \
+  --serial "$CAMERA_SERIAL" --family tagStandard41h12 --id 152 --size 0.05644 \
+  --width 1920 --height 1080 --fps 30 --frames 60 --image "$RUN_DIR/corners.png"
+
+ros2 run camera_calibration calibrate collect \
+  --serial "$CAMERA_SERIAL" --family tagStandard41h12 --id 152 --size 0.05644 \
+  --width 1920 --height 1080 --fps 30 --base base --gripper fer_hand_tcp \
+  --fixed-confirmed --solve-mount --station-clock "$STATION_SSH" \
+  --preview --record-repeats --output "$RUN_DIR/calibration.json"
+```
+
+Confirm that the detection check can see the tag before collecting poses.
+Use the guiding buttons to move the arm by hand while the lights are white.
+Click the camera preview. Press **Enter** after the robot stops at each
+pose. Check that the report's pose count increases before moving on.
+Rejected captures and recorded repeats do not count. Collect at least six
+accepted poses, rotating the wrist about at least two axes, then press **Q**.
+The last accepted pose is held out for validation.
+
+### Use a new calibration
+
+Review `$RUN_DIR/calibration.json` before replacing the demo calibration.
+Only proceed when the report status is `checks_passed_lab_review_required`
+and the lab team has reviewed the result. Export the matrix to a separate
+file first:
+
+```bash
+python3 - "$RUN_DIR/calibration.json" "$RUN_DIR/calibration-for-motion.json" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+report = json.loads(Path(sys.argv[1]).read_text())
+result = report["result"]
+if result["status"] != "checks_passed_lab_review_required":
+    raise SystemExit(f"Calibration not exported: {result['status']}")
+with Path(sys.argv[2]).open("x") as output:
+    json.dump({"Tbc": result["T_base_camera"]}, output, indent=2)
+PY
+```
+
+After approval, from the repository root, back up the existing file and
+copy the new transform into the detector's models folder:
+
+```bash
+CALIBRATION=final_project/motion/motion/models/calibration.json
+cp "$CALIBRATION" "$RUN_DIR/calibration-before-update.json" &&
+  cp "$RUN_DIR/calibration-for-motion.json" "$CALIBRATION"
+```
+
+From the ROS workspace root, run `colcon build --packages-select motion`
+and `source install/setup.bash`, then restart the detector or pour node so
+it reads the new matrix.
