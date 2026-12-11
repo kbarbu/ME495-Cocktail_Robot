@@ -1,8 +1,7 @@
 from geometry_msgs.msg import PoseStamped
-
+import numpy as np
 from rclpy.node import Node
 
-import numpy as np
 
 class Pour():
     """Return a pouring position given cup position."""
@@ -52,4 +51,3 @@ class Pour():
         self.goal_pose.pose.orientation.w = 0.3535534
 
         return self.goal_pose
-    

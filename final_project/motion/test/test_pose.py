@@ -5,20 +5,18 @@ from geometry_msgs.msg import PoseStamped
 from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch_ros.substitutions import FindPackageShare
 import launch_testing
+from launch_testing.actions import ReadyToTest
 import launch_testing.asserts
 import launch_testing.markers
-from launch_testing.actions import ReadyToTest
 from launch_testing_ros.actions import EnableRmwIsolation
-from launch_ros.substitutions import FindPackageShare
+from motion.MotionPlanner import MotionPlanner
+from motion.RobotState import RobotState
 from moveit_msgs.msg import MoveItErrorCodes
 import pytest
 import rclpy
 from rclpy.duration import Duration
-
-# Adjust these imports to wherever your library lives.
-from motion.MotionPlanner import MotionPlanner
-from motion.RobotState import RobotState
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
 
@@ -89,7 +87,8 @@ class TestPoseMove(unittest.TestCase):
         assert self.state.get_ee_location() is not None, 'never received joint states / tf'
 
         # BEGIN_CITATION [12]
-        pub = self.node.create_publisher(JointTrajectory, '/fer_arm_controller/joint_trajectory', 10)
+        pub = self.node.create_publisher(JointTrajectory,
+                                         '/fer_arm_controller/joint_trajectory', 10)
         while pub.get_subscription_count() == 0:
             rclpy.spin_once(self.node, timeout_sec=0.1)
 
@@ -133,7 +132,8 @@ class TestPoseMove(unittest.TestCase):
                 rclpy.spin_once(self.node, timeout_sec=0.1)
                 if self.node.get_clock().now() - start_time > Duration(seconds=5.0):
                     break
-            assert self.at_pose(pos, quat), f'pose {pos} not reached: {self.state.get_ee_location()}'
+            assert self.at_pose(pos, quat), f'pose {pos} not reached: \
+                                        {self.state.get_ee_location()}'
 
 
 @launch_testing.post_shutdown_test()
