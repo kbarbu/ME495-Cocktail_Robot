@@ -43,11 +43,6 @@ class Pour():
         self.goal_pose.pose.orientation.z = 0.0
         self.goal_pose.pose.orientation.w = np.cos(np.pi / 4.0)
 
-        # self.goal_pose.pose.orientation.x = -0.5
-        # self.goal_pose.pose.orientation.y =  0.5
-        # self.goal_pose.pose.orientation.z =  0.5
-        # self.goal_pose.pose.orientation.w =  0.5
-
         return self.goal_pose
 
     def pour_orientation(self):
@@ -55,9 +50,6 @@ class Pour():
         self.goal_pose.pose.orientation.y = 0.3535534
         self.goal_pose.pose.orientation.z = -0.6123724
         self.goal_pose.pose.orientation.w = 0.3535534
-        # self.goal_pose.pose.orientation.x = 0.2705981
-        # self.goal_pose.pose.orientation.y = 0.6532815
-        # self.goal_pose.pose.orientation.z = 0.2705981
-        # self.goal_pose.pose.orientation.w = 0.6532815
 
         return self.goal_pose
+    

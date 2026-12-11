@@ -1,19 +1,20 @@
 # Cocktail Making Robot
 Authors: Karissa Barbu, Gina Jiang, Marika Ragnartz, Jeremiah Richard
 
-Motion contains a library to simplify planning with the /move_group node, and runs a pick and 
-place demo in Rviz as well as on a Franka. The pick and place demo involves picking up a block, moving it
-over a barrier, and dropping the block on the other side of the barrier.
+Motion contains a library to simplify planning with the /move_group node, and allows the Franka FER arm to pour a drink of up to four different juices into a cup. The bottle positions and cup position are detected from computer vision.
 
 ## Quickstart
 1. ssh into station and run `ros2 launch franka_fer_moveit_config real.launch.py use_rviz:=false robot_ip:=panda.robot` to start the controllers and moveit.
 2. On laptop, run `ros2 launch franka_fer_moveit_config moveit_rviz.launch.py robot_ip:=panda.robot` to launch Rviz.
 3. In a separate terminal, run `ros2 run motion pour_node` to run pour_node.
-4. In a third terminal, run `ros2 service call /make_drink std_srvs/srv/Trigger` to start the task.
+4. In a third terminal, run `python3 src/F26_hw3_Group1/docs/robot.py` to connect to the web server for users to submit their drinks online.
+    Note: If running locally, run `ros2 service call /make_[drink_name] std_srvs/srv/Trigger` to start a drink order.
 
-## Nodes and Launch files
+## Overall System
+This project uses one RealSense camera and computer vision through the ultralytics YOLO package to detect the bottles based on the color tape at the bottom of each bottle. After receiving a drink order from a service call, the Franka arm will pick up and pour the required bottles of juice based on the predetermined recipe. This pouring position is determined from the cup position received from computer vision. The Franka also has the additional feature to pick up a battery-powered mixer and mix the drink after it has been made.
 
-## Overall system Discussion
+## Pour Node
+The main node of this project is "pour_node" which controls the movement of the robot to pickup and pour each drink.
 
 ## Python environment setup
 

@@ -65,18 +65,18 @@ class PlanningScene:
 
     def make_bottle(self, name, pos, size, operation):
         """
-        Build a box Collision Object based on the parameters.
+        Build a bottle Collision Object based on the parameters.
 
         Args:
         ----
-        name (string): unique id of the created box
-        pos (float[3]): x, y, z position of the center of the box in meters
-        size (float[3]): x, y, z size of the box in meters
-        operation (CollisionObject.ADD or CollisionObject.REMOVE): add or remove box
+        name (string): unique id of the created bottle
+        pos (float[3]): x, y, z position of the center of the bottle in meters
+        size (float[3]): x, y, z size of the bottle in meters
+        operation (CollisionObject.ADD or CollisionObject.REMOVE): add or remove bottle
 
         Returns
         -------
-            box (moveit_msgs/CollisionObject) a message about the box
+            box (moveit_msgs/CollisionObject) a message about the bottle
 
         """
         bottle = CollisionObject()
@@ -97,15 +97,6 @@ class PlanningScene:
         radius = 0.085/2
         cylinder.dimensions = [height, radius]
 
-        # lip = SolidPrimitive()
-        # lip.type = SolidPrimitive.BOX
-        # lip.dimensions = [size[0],size[1]+0.0762,0.00635]
-
-        # lip_pose = Pose()
-        # lip_pose.position.x, lip_pose.position.y, lip_pose.position.z = pos
-        # lip_pose.position.z = lip_pose.position.z - 0.03 # shift under box
-        # lip_pose.orientation.w = 1.0
-
         cylinder_pose = Pose()
         cylinder_pose.position.x, cylinder_pose.position.y, cylinder_pose.position.z = pos
         offset_box_to_cyl = 0.02  # dist from center of box to cylinder
@@ -116,23 +107,21 @@ class PlanningScene:
 
         bottle.primitives.append(box)
         bottle.primitives.append(cylinder)
-        # bottle.primitives.append(lip)
         bottle.primitive_poses.append(box_pose)
         bottle.primitive_poses.append(cylinder_pose)
-        # bottle.primitive_poses.append(lip_pose)
         bottle.operation = operation
         return bottle
 
     def make_cup(self, name, pos, size, operation):
         """
-        Build a box Collision Object based on the parameters.
+        Build a cup Collision Object based on the parameters.
 
         Args:
         ----
-        name (string): unique id of the created box
-        pos (float[3]): x, y, z position of the center of the box in meters
-        size (float[3]): x, y, z size of the box in meters
-        operation (CollisionObject.ADD or CollisionObject.REMOVE): add or remove box
+        name (string): unique id of the created cup
+        pos (float[3]): x, y, z position of the center of the cup in meters
+        size (float[3]): x, y, z size of the cup in meters
+        operation (CollisionObject.ADD or CollisionObject.REMOVE): add or remove cup
 
         Returns
         -------
@@ -182,8 +171,8 @@ class PlanningScene:
         Args:
         ----
         name (string): unique id of the box
-        pos (float[3]): x, y, z position of the center of the box in meters
-        size (float[3]): x, y, z size of the box in meters
+        pos (float[3]): x, y, z position of the center of the bottle in meters
+        size (float[3]): x, y, z size of the bottle in meters
 
         """
         scene = PS()
@@ -199,8 +188,8 @@ class PlanningScene:
         Args:
         ----
         name (string): unique id of the box
-        pos (float[3]): x, y, z position of the center of the box in meters
-        size (float[3]): x, y, z size of the box in meters
+        pos (float[3]): x, y, z position of the center of the cup in meters
+        size (float[3]): x, y, z size of the cup in meters
 
         """
         scene = PS()
@@ -208,7 +197,7 @@ class PlanningScene:
         scene.world.collision_objects.append(self.make_cup(name, pos, size, CollisionObject.ADD))
         self.ps.publish(scene)
 
-    def remove_box(self, name):  # remove bottle
+    def remove_box(self, name):
         """
         Remove a box from the planning scene.
 
@@ -282,7 +271,7 @@ class PlanningScene:
 
     def load(self, obj_dict):
         """
-        Load a set of boxes into the planning scene from a dictionary.
+        Load a set of objects into the planning scene from a dictionary.
 
         Args:
         ----

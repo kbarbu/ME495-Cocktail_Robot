@@ -31,18 +31,22 @@ ROS Interfaces:
         closed_width (float): Desired gripper closing width in meters.
         lower_distance (float): Distance to lower the gripper in meters.
         lift_distance (float): Distance to lift the object in meters.
+        backup_vertical_distance (float): Distance to backup vertically in meters.
+        backup_horizontal_distance (float): Distance to backup horizontally in meters.
+        bottle_z_pos (float): Coordinate in z-frame for bottle pickup offset.
         end_effector_link (str): Robot link used for Cartesian movements.
         grasp_orientation (float[4]): Gripper orientation [x, y, z, w]
-            (default points the gripper straight down).
-        bottle_id (str): Collision object name for the grasped object.
-        object_position (float[3]): Object center [x, y, z] in the base frame.
-        object_size (float[3]): Object [x, y, z] dimensions in meters.
-        object_offset (float[3]): Object center relative to the TCP when grasped.
+            (default points the gripper to the left from robot).
+        mixer_grasp_orientation (float[4]): Gripper orientation [x, y, z, w]
+        bottle_ids (int[4]): Collision object names for bottle object.
+        bottle_position (float[3]): Object center [x, y, z] in the base frame.
+        bottle_size (float[3]): Object [x, y, z] dimensions in meters.
+        bottle_offset (float[3]): Object center relative to the TCP when grasped.
+        cup_position (float[3]): Object center [x, y, z] in the base frame.
+        cup_size (float[3]): Object [x, y, z] dimensions in meters.
+        cup_offset (float[3]): Object center relative to the TCP when grasped.
         object_touch_links (str[]): Links allowed to touch the attached object.
         table_position / table_size (float[3]): Table box in the base frame.
-        obstacle_position / obstacle_size (float[3]): Obstacle box.
-        place_position (float[3]): End-effector position for releasing the
-            object, on the other side of the obstacle.
 
 """
 
@@ -86,9 +90,7 @@ class PourNode(Node):
         self.scene = PlanningScene(self)
         self.pour = Pour(self)
         self.grasp_client = ActionClient(self, Grasp, '/fer_gripper/grasp')
-        self.det = Detector(show=False)
-        # self.positions = self.det.get_positions()
-        # self.get_logger().info(f"POSITIONS: {self.positions}")
+        self.det = Detector(show=False)  # detector from computer vision
 
         # Gripper action client.
         self.declare_parameter('gripper_action', '/fer_gripper/gripper_action')
@@ -103,10 +105,10 @@ class PourNode(Node):
         self.franka_hand_controller = ActionClient(self, GripperCommand, self.gripper_action_name)
 
         # Vertical movement and grasp orientation.
-        self.declare_parameter('lower_distance', 0.10) # TODO: UPDATE
-        self.declare_parameter('lift_distance', 0.1) # TODO: UPDATE
-        self.declare_parameter('backup_vertical_distance', 0.2) # TODO: UPDATE
-        self.declare_parameter('backup_horizontal_distance', 0.14) # TODO: UPDATE
+        self.declare_parameter('lower_distance', 0.10)
+        self.declare_parameter('lift_distance', 0.1)
+        self.declare_parameter('backup_vertical_distance', 0.2)
+        self.declare_parameter('backup_horizontal_distance', 0.14)
         self.declare_parameter('end_effector_link', 'fer_hand_tcp')
         # Rotating the hand to make the fingers point sideways to pick up bottle.
         self.declare_parameter('grasp_orientation', [-0.5, 
@@ -121,22 +123,14 @@ class PourNode(Node):
         self.end_effector_link = self.get_parameter('end_effector_link').value
         self.grasp_orientation = self.get_parameter('grasp_orientation').value
 
-        # The object to move. All positions are in the "base" frame (x points
-        # away from the robot). By default the obstacle is a wall in front of
-        # the robot, the object sits beyond it, and the destination is on the
-        # robot's side of the wall, near the hand's home position. The arm
-        # therefore has to reach over the wall and carry the object back over it.
-        # this (bottle_id) is actually box attached to bottle
-        self.declare_parameter('bottle1_id', 'bottle1') # TODO: double check pick_bottle / pick_object
+        # declare bottle ids for each bottle in the scene
+        self.declare_parameter('bottle1_id', 'bottle1')
         self.declare_parameter('bottle2_id', 'bottle2')
         self.declare_parameter('bottle3_id', 'bottle3')
         self.declare_parameter('bottle4_id', 'bottle4')
 
-        # self.declare_parameter('bottle_position', [0.477, 0.3, 0.083]) # from vision
         self.table_width = 0.01905
-        self.bottle_z_pos = 0.107 + self.table_width # hardcoded z to avoid bottom overhang
-
-        # self.bottle_z_pos = 0.113 + self.table_width # with under-gripper part
+        self.bottle_z_pos = 0.107 + self.table_width  # hardcoded z to avoid bottom overhang
 
         self.declare_parameter('bottle_x_offset', 0.055)
         self.bottle_x_offset = self.get_parameter('bottle_x_offset').value
@@ -145,7 +139,7 @@ class PourNode(Node):
         self.declare_parameter('bottle_z_offset', 0.015)
         self.bottle_z_offset = self.get_parameter('bottle_z_offset').value
 
-        self.declare_parameter('bottle_position', [0.477, 0.3, self.bottle_z_pos]) # from vision
+        self.declare_parameter('bottle_position', [0.477, 0.3, self.bottle_z_pos])
         self.declare_parameter('bottle_size', [0.0508, 0.0508, 0.0508])
         self.declare_parameter('bottle_offset', [0.0, 0.0, 0.0])
         self.declare_parameter(
@@ -158,35 +152,18 @@ class PourNode(Node):
 
         self.bottle_ids = [self.bottle1_id, self.bottle2_id, self.bottle3_id, self.bottle4_id]
 
-        # # self.bottle_position = self.get_parameter('bottle_position').value
-        # self.bottle_position1 = list(self.positions['Bottle_Pink']) # Bottle_1
-        # self.bottle_position1[0] = self.bottle_position1[0] - self.bottle_x_offset # offset x for vision
-        # self.bottle_position1[1] = self.bottle_position1[1] + self.bottle_y_offset # offset y for vision
-        # self.bottle_position1[2] = self.bottle_z_pos # offset z for vision
-        self.bottle_size = self.get_parameter('bottle_size').value # TODO: planning scene is not reading in size
+        self.bottle_size = self.get_parameter('bottle_size').value
         self.bottle_offset = self.get_parameter('bottle_offset').value
         self.bottle_touch_links = self.get_parameter('bottle_touch_links').value
 
-        # self.bottle_position2 = list(self.positions['Bottle_Red']) # Bottle_2
-        # self.bottle_position2[0] = self.bottle_position2[0] - self.bottle_x_offset # offset x for vision
-        # self.bottle_position2[1] = self.bottle_position2[1] + self.bottle_y_offset # offset y for vision
-        # self.bottle_position2[2] = self.bottle_z_pos  # offset z for vision
-
-        # self.bottle_positions = [self.bottle_position1, self.bottle_position2]
-
-        # self.get_logger().info(f"BOTTLE 1 POSITION W OFFSET: {self.bottle_position1}")
-
-
         self.declare_parameter('cup_id', 'cup_object')
-        self.declare_parameter('cup_position', [0.7, 0.0, 0.09/2]) # from vision
+        self.declare_parameter('cup_position', [0.7, 0.0, 0.09/2])
         self.declare_parameter('cup_size', [0.09, 0.09, 0.09])
         self.declare_parameter('cup_offset', [0.0, 0.0, 0.0])
         self.declare_parameter(
             'cup_touch_links', ['fer_hand', 'fer_leftfinger', 'fer_rightfinger'])
 
         self.cup_id = self.get_parameter('cup_id').value
-        # self.cup_position = self.get_parameter('cup_position').value
-        # self.cup_position = list(self.positions['Cup'])
         self.cup_size = self.get_parameter('cup_size').value
         self.cup_offset = self.get_parameter('cup_offset').value
         self.cup_touch_links = self.get_parameter('cup_touch_links').value
@@ -202,9 +179,8 @@ class PourNode(Node):
         self.declare_parameter('mixer_grasp_orientation', [1.0, 0.0, 0.0, 0.0])
         self.mixer_grasp_orientation = self.get_parameter('mixer_grasp_orientation').value
         
-
-        
-        self.bottle1_attached = False # planning scene
+        # flags for planning scene
+        self.bottle1_attached = False
         self.bottle2_attached = False
         self.bottle3_attached = False
         self.bottle4_attached = False
@@ -212,16 +188,10 @@ class PourNode(Node):
         self.bottles_attached = [self.bottle1_attached, self.bottle2_attached,
                                  self.bottle3_attached, self.bottle4_attached]
 
-        # Publish the scene as soon as move_group is listening, so it shows up
-        # in RViz before the first /pick. The scene is also re-published at the
-        # start of every pick.
-        # self.scene_timer = self.create_timer(1.0, self.load_scene_once)
-
-        # /pick awaits many other callbacks (actions, services, timers). It has
-        # its own callback group so that it never blocks the callbacks it is
-        # waiting for, which all live in the node's default group.
+        # create callback group
         self.pick_group = MutuallyExclusiveCallbackGroup()
 
+        # create service for each drink
         self.make_virgin_sunrise_service = self.create_service(Trigger, 'make_virgin_sunrise',
                                                                self.make_virgin_sunrise_callback,
                                                                callback_group=self.pick_group)
@@ -235,14 +205,14 @@ class PourNode(Node):
                                                         self.make_citrus_fizz_callback,
                                                         callback_group=self.pick_group)
 
-        self.make_gray_drink_service = self.create_service(Trigger, 'make_gray_drink', self.make_gray_drink_callback,
+        # create separate service for mixing
+        self.mix_service = self.create_service(Trigger, 'mix', self.mix_callback,
                                         callback_group=self.pick_group)
 
 
     # ------------------------------------------------------------------
     # Small helpers
     # ------------------------------------------------------------------
-    # TODO: TRY TO MAKE WORK WITHOUT SLEEP
     async def sleep(self, seconds):
         """Wait without blocking the executor thread."""
         future = Future()
@@ -326,10 +296,6 @@ class PourNode(Node):
         self.cup_position = list(self.positions['Cup'])
         # self.cup_position[0] = self.cup_position[0] - 0.01
 
-        self.get_logger().info(f"UPDATED BOTTLE 1 POSITION W OFFSET: {self.bottle_position1}")
-
-
-
     def scene_objects(self):
         """Return static objects in PlanningScene.load format."""
         # self.get_logger().info(f'Scene object bottle position: {self.bottle_position1}')
@@ -377,7 +343,6 @@ class PourNode(Node):
                 self.bottles_attached[i] = False
             self.scene.remove_box(self.bottle_ids[i]) # remove from scene
         self.scene.load(self.scene_objects()) # load all from scene
-        # await self.sleep(0.5)
 
     async def attach_object(self, bottle: float):
         """
@@ -388,22 +353,10 @@ class PourNode(Node):
             bool: True once the box has been added and attached.
 
         """
-        # ee_pose = self.robot_state.get_ee_location()
-        # if ee_pose is None:
-        #     self.get_logger().error('End-effector pose is unavailable.')
-        #     return False
-
-        # center = [ee_pose.position.x + self.bottle_offset[0],
-        #           ee_pose.position.y + self.bottle_offset[1],
-        #           ee_pose.position.z + self.bottle_offset[2]]
-
-        # await self.sleep(0.5)
         self.scene.attach(self.bottle_ids[bottle], 
                           link=self.end_effector_link,
                           touch_links=list(self.bottle_touch_links))
         self.bottles_attached[bottle] = True
-        # await self.sleep(0.5)
-
         self.get_logger().info('Object attached to the end-effector.')
         return True
 
@@ -421,10 +374,6 @@ class PourNode(Node):
         """
         self.scene.detach(self.bottle_ids[bottle], link=self.end_effector_link)
         self.bottles_attached[bottle] = False
-        # await self.sleep(0.5)
-        # self.scene.remove_box(self.bottle_id)
-        # await self.sleep(0.5)
-
         self.get_logger().info('Object detached from the end-effector.')
         return True
 
@@ -484,6 +433,14 @@ class PourNode(Node):
         return await self.send_gripper_goal(self.open_width / 2.0, 0.0, 'open')
 
     async def grasp(self, force: float=70.0):
+        """
+        Close the gripper with specified force.
+
+        Returns
+        -------
+            bool: True if the gripper reaches its requested close.
+
+        """
         goal = Grasp.Goal()
         goal.width = 0.04
         goal.speed = 0.05
@@ -573,6 +530,9 @@ class PourNode(Node):
         ----
             pose (PoseStamped): goal pose of the end-effector.
             label (str): description used in log messages.
+            speed (float): speed of robot path.
+            pouring (bool): if True, constrain gripper to allow pouring orientation.
+            parallel (bool): if True, constrain gripper to parallel orientation.
 
         Returns
         -------
@@ -613,6 +573,7 @@ class PourNode(Node):
         ----
             pose (PoseStamped): goal pose of the end-effector.
             label (str): description used in log messages.
+            speed (float): speed of robot path.
 
         Returns
         -------
@@ -694,6 +655,19 @@ class PourNode(Node):
         return False
 
     def reverse_trajectory(self, traj, current_joints=None):
+        """
+        Reverse robot trajectory.
+
+        Args
+        ----
+            traj (robot.trajectory): displacement in meters (negative moves down).
+            current_joints (): current joint state.
+
+        Returns
+        -------
+            bool: True if the full movement completes successfully.
+
+        """
         rev = copy.deepcopy(traj)
         points = rev.joint_trajectory.points
 
@@ -721,7 +695,19 @@ class PourNode(Node):
     # The task
     # ------------------------------------------------------------------
     async def run_bottle_set(self, bottle):
-        '''bottle: bottle number for indexing'''
+        """
+        Go to position before picking up the bottle.
+
+        Args
+        ----
+            bottle (int): bottle number for indexing.
+
+        Returns
+        -------
+            bool: True if the full movement completes successfully.
+            string: Status message.
+
+        """
         
         log = self.get_logger()
 
@@ -764,6 +750,20 @@ class PourNode(Node):
         return True, 'Bottle setup completed successfully.'
 
     async def run_pick_bottle(self, bottle):
+        """
+        Pick up the bottle.
+
+        Args
+        ----
+            bottle (int): bottle number for indexing.
+
+        Returns
+        -------
+            bool: True if the full movement completes successfully.
+            string: Status message.
+
+        """
+
         log = self.get_logger()
 
         self.bottle_pick = self.make_pose([self.bottle_positions[bottle][0],
@@ -801,6 +801,20 @@ class PourNode(Node):
         return True, 'Bottle picked up successfully.'
 
     async def run_pour_set(self, bottle):
+        """
+        Calculate shortest path and go to pouring pose.
+
+        Args
+        ----
+            bottle (int): bottle number for indexing.
+
+        Returns
+        -------
+            bool: True if the full movement completes successfully.
+            string: Status message.
+
+        """
+
         log = self.get_logger()
 
         cup_pose = self.make_pose([self.cup_position[0],
@@ -833,8 +847,6 @@ class PourNode(Node):
             if not self.succeeded(result):
                 return False, f'Step 7a planning failed ({result.result.error_code.val}).'
 
-            # self.traj = result.result.planned_trajectory
-
             potential_paths.append(result.result.planned_trajectory)
 
             path_duration = result.result.planned_trajectory.joint_trajectory.points[-1].time_from_start
@@ -848,9 +860,6 @@ class PourNode(Node):
         if not await self.planner.execute_trajectory(self.traj):
             return False, 'Failed to move to pouring trajectory.'
 
-        # if not await self.move_to_pose(self.pour_setup, 'pose for pouring.', speed=0.5, parallel=True):
-        #     return False, 'Failed to move to pouring pose.'
-
         self.pouring_joint_state = self.robot_state.get_joint_config()
 
         log.info(f"pouring joint state: {self.pouring_joint_state}")
@@ -858,6 +867,21 @@ class PourNode(Node):
         return True, 'Ready to pour.'
 
     async def run_pour(self, pour_time, bottle):
+        """
+        Rotate the gripper orientation to pour.
+
+        Args
+        ----
+            pour_time (float): time in seconds to pour.
+            bottle (int): bottle number for indexing.
+
+        Returns
+        -------
+            bool: True if the full movement completes successfully.
+            string: Status message.
+
+        """
+
         log = self.get_logger()
 
         pour = self.pour.pour_orientation()
@@ -886,6 +910,20 @@ class PourNode(Node):
         return True, 'Pour complete.'
 
     async def run_place_bottle(self, bottle):
+        """
+        Go back to placing the bottle by reversing the trajectory of the path.
+
+        Args
+        ----
+            bottle (int): bottle number for indexing.
+
+        Returns
+        -------
+            bool: True if the full movement completes successfully.
+            string: Status message.
+
+        """
+
         log = self.get_logger()
 
         self.bottle_done = self.bottle_setup
@@ -907,14 +945,6 @@ class PourNode(Node):
         log.info('Step 9.2: reversing trajectory.')
         if not await self.planner.execute_trajectory(self.reverse_trajectory(self.traj, current_joint_state)):
             return False, 'Failed to reverse trajectory.'
-
-        # log.info('Step 9.: before putting bottle back.')
-        # if not await self.move_to_pose(self.bottle_place_set, 'pose at bottle high.', parallel=True, speed=0.3):
-        #     return False, 'Failed to replace bottle high.'
-        
-        # log.info('Step 9.5: before putting bottle back.')
-        # if not await self.move_to_pose(self.bottle_pick_high, 'pose at bottle high.', parallel=True, speed=0.3):
-        #     return False, 'Failed to replace bottle high.'
 
         # move slightly up to avoid collision with table
         self.bottle_pick.pose.position.z = self.bottle_pick.pose.position.z + 0.003
@@ -939,6 +969,15 @@ class PourNode(Node):
         return True, 'Bottle placed.'
 
     async def home(self):
+        """
+        Reset to home position.
+
+        Returns
+        -------
+            bool: True if the full movement completes successfully.
+            string: Status message.
+
+        """
         log = self.get_logger()
 
         log.info('go home.')
@@ -946,10 +985,20 @@ class PourNode(Node):
             return False, 'Failed to move to home.'
 
     async def mix(self):
+        """
+        Mix drink.
+
+        Returns
+        -------
+            bool: True if the full movement completes successfully.
+            string: Status message.
+
+        """
         log = self.get_logger()
 
-        # offset cup position (further left in scene than in world)
+        mixer_orientation_for_cup = [0.5, -0.5, 0.5, 0.5]
 
+        # offset cup position (further left in scene than in world)
         mixer_pose_above = self.make_pose([self.mixer_position[0],
                                      self.mixer_position[1],
                                      self.mixer_position[2]+0.3], 
@@ -960,16 +1009,12 @@ class PourNode(Node):
         mixer_pose_above_cup = self.make_pose([self.cup_position[0] - 0.03,
                                                self.cup_position[1] + 0.05,
                                                self.cup_position[2] + 0.25],
-                                            #    [-0.5, 0.5, 0.5, 0.5])
-                                                [0.5, -0.5, 0.5, 0.5])
-                                        #    [np.sin(np.pi / 4.0), 0.0, np.sin(np.pi / 4.0), 0.0])
+                                               mixer_orientation_for_cup)
         
         mixer_pose_in_cup = self.make_pose([self.cup_position[0] - 0.03,
                                             self.cup_position[1] + 0.05,
                                             self.cup_position[2] + 0.03],
-                                            # [-0.5, 0.5, 0.5, 0.5])
-                                            [0.5, -0.5, 0.5, 0.5])
-                                            # [0.0, np.sin(np.pi / 4.0), 0.0, np.sin(np.pi / 4.0)])
+                                            mixer_orientation_for_cup)
 
         log.info('move to above mixer.')
         if not await self.move_to_pose(mixer_pose_above, 'mixer_pose_above.', speed=0.1):
@@ -1014,13 +1059,26 @@ class PourNode(Node):
             return False, 'Failed to release mixer'
         
     async def pour_bottle(self, bottle, pour_time):
+        """
+        Pour the bottle for a set amount of time.
+
+        Args
+        ----
+            bottle (int): bottle number for indexing.
+            pour_time (float): time in seconds to pour.
+
+        Returns
+        -------
+            bool: True if the full movement completes successfully.
+            string: Status message.
+
+        """
         procedure = [self.run_bottle_set(bottle),
                         self.run_pick_bottle(bottle),
                         self.run_pour_set(bottle),
                         self.run_pour(pour_time, bottle),
                         self.run_place_bottle(bottle)]
 
-    
         for callback in procedure:
             try:
                 success, message = await callback
@@ -1031,14 +1089,11 @@ class PourNode(Node):
                 self.get_logger().error(f'Place_bottle raised an exception: {err!r}')
                 success, message = False, f'Unexpected error: {err}'
 
-
         return success, message
 
     async def make_virgin_sunrise_callback(self, request, response):
         """
-        Handle a request to perform the pick-and-place task.
-        # orange juice & grenadine
-        # 0 1 2 3
+        Handle a request to make a virgin sunrise (orange juice & grenadine).
         Bottle order: PINK BLUE RED YELLOW
         Juice order: sprite, grapefruit, grenadine, orange juice
 
@@ -1082,7 +1137,6 @@ class PourNode(Node):
         #     success, message = False, f'Unexpected error: {err}' 
         #     return response
 
-
         if success:
             self.get_logger().info(message)
         else:
@@ -1094,11 +1148,7 @@ class PourNode(Node):
 
     async def make_paloma_callback(self, request, response):
         """
-        Handle a request to perform the pick-and-place task.
-        # 0 1 2 3
-        Bottle order: PINK BLUE RED YELLOW
-        Juice order: sprite, grapefruit, grenadine, orange juice
-
+        Handle a request to make a paloma (sprite, grapefruit, & grenadine).
 
         Args
         ----
@@ -1140,7 +1190,6 @@ class PourNode(Node):
         #     success, message = False, f'Unexpected error: {err}' 
         #     return response
 
-
         if success:
             self.get_logger().info(message)
         else:
@@ -1152,10 +1201,7 @@ class PourNode(Node):
 
     async def make_shirley_temple_callback(self, request, response):
         """
-        Handle a request to perform the pick-and-place task.
-        # 0 1 2 3
-        Bottle order: PINK BLUE RED YELLOW
-        Juice order: sprite, grapefruit, grenadine, orange juice
+        Handle a request to make a shirley temple (sprite & grenadine).
 
         Args
         ----
@@ -1171,7 +1217,7 @@ class PourNode(Node):
         await self.reset_scene()
 
         order = [0, 2]
-        pour_times = [8.0, 0.0] # how long to pour in seconds
+        pour_times = [8.0, 0.0]
         
         for i in range(len(order)):
             try:
@@ -1204,7 +1250,6 @@ class PourNode(Node):
         #     success, message = False, f'Unexpected error: {err}' 
         #     return response
 
-
         if success:
             self.get_logger().info(message)
         else:
@@ -1216,10 +1261,7 @@ class PourNode(Node):
 
     async def make_citrus_fizz_callback(self, request, response):
         """
-        Handle a request to perform the pick-and-place task.
-        # 0 1 2 3
-        Bottle order: PINK BLUE RED YELLOW
-        Juice order: sprite, grapefruit, grenadine, orange juice
+        Handle a request to make a paloma (sprite, grapefruit, & orange juice).
 
         Args
         ----
@@ -1270,12 +1312,9 @@ class PourNode(Node):
         response.message = message
         return response
 
-    async def make_gray_drink_callback(self, request, response):
+    async def mix_callback(self, request, response):
         """
-        Handle a request to perform the pick-and-place task.
-        # 0 1 2 3
-        Bottle order: PINK BLUE RED YELLOW
-        Juice order: sprite, grapefruit, grenadine, orange juice
+        Handle a request to mix a drink.
 
         Args
         ----
@@ -1290,8 +1329,8 @@ class PourNode(Node):
         # await self.update_positions()
         # await self.reset_scene()
 
-        order = [] # gray bottle is 0
-        pour_times = [] # how long to pour in seconds
+        order = []
+        pour_times = []
         
         for i in range(len(order)):
             try:
