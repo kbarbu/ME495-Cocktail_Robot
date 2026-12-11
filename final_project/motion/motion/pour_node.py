@@ -712,7 +712,6 @@ class PourNode(Node):
             string: Status message.
 
         """
-
         log = self.get_logger()
 
         # Make sure everything we depend on is up (move_group and the joint
@@ -768,7 +767,6 @@ class PourNode(Node):
             string: Status message.
 
         """
-
         log = self.get_logger()
 
         self.bottle_pick = self.make_pose([self.bottle_positions[bottle][0],
@@ -825,7 +823,6 @@ class PourNode(Node):
             string: Status message.
 
         """
-
         log = self.get_logger()
 
         cup_pose = self.make_pose([self.cup_position[0],
@@ -898,7 +895,6 @@ class PourNode(Node):
             string: Status message.
 
         """
-
         log = self.get_logger()
 
         pour = self.pour.pour_orientation()
@@ -940,7 +936,6 @@ class PourNode(Node):
             string: Status message.
 
         """
-
         log = self.get_logger()
 
         self.bottle_done = self.bottle_setup
@@ -1129,6 +1124,7 @@ class PourNode(Node):
     async def make_virgin_sunrise_callback(self, request, response):
         """
         Handle a request to make a virgin sunrise (orange juice & grenadine).
+
         Bottle order: PINK BLUE RED YELLOW
         Juice order: sprite, grapefruit, grenadine, orange juice
 

@@ -45,6 +45,7 @@ class Pour():
         return self.goal_pose
 
     def pour_orientation(self):
+        """Pose orientation for the bottle."""
         self.goal_pose.pose.orientation.x = -0.6123724
         self.goal_pose.pose.orientation.y = 0.3535534
         self.goal_pose.pose.orientation.z = -0.6123724

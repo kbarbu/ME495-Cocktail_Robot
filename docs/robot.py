@@ -32,6 +32,7 @@ RECIPES = {
 
 
 def make_drink(drink):
+    """Sends a serive call to make the drink"""
     result = subprocess.run(
         ["ros2", "service", "call", SERVICES[drink], "std_srvs/srv/Trigger", "{}"],
         capture_output=True, text=True, timeout=180,  # seconds
@@ -42,6 +43,7 @@ def make_drink(drink):
 
 
 def main():
+    """Adds drinks to the database and makes them if possible."""
     firebase_admin.initialize_app(credentials.Certificate(str(KEY)))
     db = firestore.client()
     pending = db.collection("orders").where(filter=FieldFilter("status", "==", "pending"))
