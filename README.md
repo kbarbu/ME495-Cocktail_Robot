@@ -3,6 +3,8 @@ Authors: Karissa Barbu, Gina Jiang, Marika Ragnartz, Jeremiah Richard
 
 Motion contains a library to simplify planning with the /move_group node, and allows the Franka FER arm to pour a drink of up to four different juices into a cup. The bottle positions and cup position are detected from computer vision.
 
+https://youtu.be/z2Kwc_0eRWs
+
 ## Quickstart
 1. ssh into station and run `ros2 launch franka_fer_moveit_config real.launch.py use_rviz:=false robot_ip:=panda.robot` to start the controllers and moveit.
 2. On laptop, run `ros2 launch franka_fer_moveit_config moveit_rviz.launch.py robot_ip:=panda.robot` to launch Rviz.
