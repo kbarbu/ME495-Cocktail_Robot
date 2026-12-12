@@ -30,6 +30,9 @@
 [9] Claude Sonnet 5.5. Antrhopic. Used on 12/9/26. Summary with AI Transcript: ai_citations/citation9_transcript.txt
     Used to debug reverse trajectory errors and invalid goal state for mixer.
 
+[10] https://ardalis.com/how-to-embed-youtube-video-in-github-readme-markdown/
+    Used to embed video thumbnail from youtube in README
+
 [16] OpenCV, Camera Calibration and 3D Reconstruction, calibrateRobotWorldHandEye.
     https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html
     Used for the solver call and its input and output transform conventions in mount_fit.py.
