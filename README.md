@@ -16,7 +16,9 @@ https://youtu.be/z2Kwc_0eRWs
 This project uses one RealSense camera and computer vision through the ultralytics YOLO package to detect the bottles based on the color tape at the bottom of each bottle. After receiving a drink order from a service call, the Franka arm will pick up and pour the required bottles of juice based on the predetermined recipe. This pouring position is determined from the cup position received from computer vision. The Franka also has the additional feature to pick up a battery-powered mixer and mix the drink after it has been made.
 
 ## Pour Node
-The main node of this project is "pour_node" which controls the movement of the robot to pickup and pour each drink.
+The main node of this project is "pour_node" which controls the movement of the robot to pick up and pour each drink. The node receives the positions of the bottles and the cup from computer vision and determines the path to take to execute the drink order.
+
+After picking up a bottle, the robot plans two paths and picks the shortest path to move to the pouring position. This path has an additional constraint to keep the gripper orientation parallel to the ground when grasping a bottle and moving into the pour position. The pour position is determined relative to the cup position and has a position constraint and an orientation constraint to ensure that the gripper can rotate in the correct direction to pour the bottle. After pouring from the bottle, the robot reverses the trajectory of the path it took and places the bottle down in the same location it picked the bottle up from.
 
 # Python environment setup
 

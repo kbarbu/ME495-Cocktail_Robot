@@ -209,6 +209,14 @@ class MotionPlanner():
 
     # BEGIN_CITATION
     async def execute_trajectory(self, traj):
+        """
+        Execute a trajectory.
+
+        Args: traj: A RobotTrajectory.
+
+        Returns: True if MoveItErrorCodes.SUCCESS, False if failed or goal was rejected.
+
+        """
         goal = ExecuteTrajectory.Goal()
         goal.trajectory = traj
 

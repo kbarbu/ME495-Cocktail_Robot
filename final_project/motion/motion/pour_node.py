@@ -74,10 +74,10 @@ from std_srvs.srv import Trigger
 
 
 class PourNode(Node):
-    """Coordinate the pick-and-place sequence using the group's code."""
+    """Coordinate the pickup and pour sequence."""
 
     def __init__(self):
-        """Initialize the pick-and-place ROS node and its components."""
+        """Initialize the node and its components."""
         super().__init__('pour_node')
 
         # All three components share this node.
@@ -658,14 +658,15 @@ class PourNode(Node):
         self.get_logger().error('Vertical movement failed.')
         return False
 
+    # BEGIN_CITATION
     def reverse_trajectory(self, traj, current_joints=None):
         """
-        Reverse robot trajectory.
+        Reverse robot trajectory to retrace its path.
 
         Args
         ----
-            traj (robot.trajectory): displacement in meters (negative moves down).
-            current_joints (): current joint state.
+            traj (moveit_msgs.msg.RobotTrajectory): robot trajectory of path to reverse.
+            current_joints (sensor_msgs.msg.JointState): current joint state.
 
         Returns
         -------
@@ -679,6 +680,7 @@ class PourNode(Node):
 
         points.reverse()
 
+        # fix timestamps and update velocity to work for reverse
         for p in points:
             t = total - (p.time_from_start.sec + p.time_from_start.nanosec * 1e-9)
             p.time_from_start = Duration(sec=int(t), nanosec=int((t - int(t)) * 1e9))
@@ -694,6 +696,7 @@ class PourNode(Node):
             names = rev.joint_trajectory.joint_names
             points[0].positions = [cur.get(n, x) for n, x in zip(names, points[0].positions)]
         return rev
+    # END_CITATION
 
     # ------------------------------------------------------------------
     # The task
