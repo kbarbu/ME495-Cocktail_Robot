@@ -6,28 +6,28 @@
     comparisons, and helped with docstrings, citations, lint fixes, and ROS
     build and test verification for cli.py, depth_check.py, and mount_fit.py.
 
-[2] Claude Sonnet 5.5. Anthropic. Used on December 3. Summary with AI Transcript: ai_citations/citation2_transcript.txt
+[2] Claude Sonnet 5.5. Anthropic. Used on 12/3/26. Summary with AI Transcript: ai_citations/citation2_transcript.txt
     Used to debug pose and invalid goal states.
 
-[3] Claude Sonnet 5.5. Anthropic. Used on December 3. Summary with AI Transcript: ai_citations/citation3_transcript.txt
+[3] Claude Sonnet 5.5. Anthropic. Used on 12/3/26. Summary with AI Transcript: ai_citations/citation3_transcript.txt
     Used to debug an await and async error and an error with hitting joint limits.
 
-[4] Claude Sonnet 5.5. Anthropic. Used on December 5. Summary with AI Transcript: ai_citations/citation4_transcript.txt
+[4] Claude Sonnet 5.5. Anthropic. Used on 12/5/26. Summary with AI Transcript: ai_citations/citation4_transcript.txt
     Used to fix orientation constraint and calculate quaternion.
 
-[5] Claude Sonnet 5.5. Anthropic. Used on December 7. Summary with AI Transcript: ai_citations/citation5_transcript.txt
+[5] Claude Sonnet 5.5. Anthropic. Used on 12/7/26. Summary with AI Transcript: ai_citations/citation5_transcript.txt
     Used to debug integration with YOLO packages and TypeError from pour_node.py.
 
-[6] Claude Sonnet 5.5. Anthropic. Used on December 5. Summary with AI Transcript: ai_citations/citation6_transcript.txt
+[6] Claude Sonnet 5.5. Anthropic. Used on 12/5/26. Summary with AI Transcript: ai_citations/citation6_transcript.txt
     Used to debug errors when starting up Franka and changing to use grasp action.
 
-[7] Claude Sonnet 5.5. Anthropic. Used on December 9.
+[7] Claude Sonnet 5.5. Anthropic. Used on 12/9/26.
     Used to calculate a quaternion for gripper orientation. 
 
-[8] Claude Sonnet 5.5. Anthropic. Used on December 8. Summary with AI Transcript: ai_citations/citation8_transcript.txt
+[8] Claude Sonnet 5.5. Anthropic. Used on 12/8/26. Summary with AI Transcript: ai_citations/citation8_transcript.txt
     Used to debug calling of reverse trajectory function and MoveIt errors.
 
-[9] Claude Sonnet 5.5. Antrhopic. Used on December 9. Summary with AI Transcript: ai_citations/citation9_transcript.txt
+[9] Claude Sonnet 5.5. Antrhopic. Used on 12/9/26. Summary with AI Transcript: ai_citations/citation9_transcript.txt
     Used to debug reverse trajectory errors and invalid goal state for mixer.
 
 [16] OpenCV, Camera Calibration and 3D Reconstruction, calibrateRobotWorldHandEye.

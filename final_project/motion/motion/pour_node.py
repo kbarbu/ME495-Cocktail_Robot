@@ -1,25 +1,30 @@
 """
-Coordinate a pick-and-place task using the Franka robot.
+Coordinate a pour task using the Franka robot.
 
 The node builds on the group's motion planning interface:
     MotionPlanner: pose planning/execution and Cartesian paths
     PlanningScene: table, obstacle and the attached object
     RobotState:    current joint configuration, end-effector pose and IK
 
-    log.info('Step 1: opening the gripper.')
-    log.info('Step 2: moving in front of bottle.')
-    log.info('Step 3: moving to bottle block.')
-    log.info('Step 4: closing the gripper.')
-
 
 ROS Interfaces:
     Services:
-        pick (std_srvs/srv/Trigger):
-            Starts the pick-and-place task.
+        make_virgin_sunrise (std_srvs/srv/Trigger):
+            Makes a virgin sunrise drink from preset recipe.
+        make_paloma (std_srvs/srv/Trigger):
+            Makes a paloma drink from preset recipe.
+        make_shirley_temple (std_srvs/srv/Trigger):
+            Makes a shirley temple drink from preset recipe.
+        make_citrus_fizz (std_srvs/srv/Trigger):
+            Makes a citrus fizz drink from preset recipe.
+        mix (std_srvs/srv/Trigger):
+            Starts the mix task.
 
     Actions:
         gripper_action (control_msgs/action/GripperCommand):
             Commands the Franka gripper to open and close.
+        grasp (franka_msgs/action/Grasp):
+            Commands the Franka gripper to close with force.
 
     Configuration parameters:
         gripper_action (str): ROS action name for the gripper controller.
