@@ -116,7 +116,7 @@ class TestPoseMove(unittest.TestCase):
             goal.pose.orientation.w = quat[3]
 
             # BEGIN_CITATION [12]
-            future = self.planner.plan_pose(None, goal, execute_later=False)
+            future = self.planner.plan_pose(None, goal, parallel=False, execute_later=False)
             rclpy.spin_until_future_complete(self.node, future, timeout_sec=10.0)
             goal_handle = future.result()
             assert goal_handle.accepted
