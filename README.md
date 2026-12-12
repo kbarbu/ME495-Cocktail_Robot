@@ -109,6 +109,24 @@ source install/setup.bash
 ros2 run camera_calibration calibrate --help
 ```
 
+### Verify camera calibration with OpenCV 5.1.0
+
+From the ROS workspace root, source the workspace, complete the dependency
+check above, and run the commands below. They load OpenCV 5.1.0 from a
+temporary directory, confirm the version, and run the calibration tests.
+
+```bash
+(
+  set -e
+  OPENCV_DIR="$(mktemp -d)"
+  python3 -m pip install --no-deps --target "$OPENCV_DIR" opencv-python==5.1.0.95
+  export PYTHONPATH="$OPENCV_DIR${PYTHONPATH:+:$PYTHONPATH}"
+  python3 -c 'import cv2; print(cv2.__version__, cv2.__file__); assert cv2.__version__ == "5.1.0"'
+  colcon test --packages-select camera_calibration --return-code-on-test-failure
+  colcon test-result --verbose
+)
+```
+
 ### Collect a new calibration if needed
 
 Connect the Intel RealSense to the camera laptop, keep the camera fixed,
