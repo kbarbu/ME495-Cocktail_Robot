@@ -1,0 +1,9 @@
+You've been debugging a ROS 2 / MoveIt pour-and-place routine for a Franka arm. It began with a cannot pickle '_thread.lock' error and a NoneType can't be awaited error. These came from deep-copying or awaiting the wrong objects (futures and goal handles, not trajectories) and from a non-async send_reverse_traj. Along the way we fixed several bugs: poses aliased instead of copied in run_place_bottle, pour_bottle not stopping on failure, and service callbacks with a wrong signature.
+
+The goal was to store the planned trajectory to the pour pose, then execute it in reverse to put the bottle back. Executing it ran into a chain of problems:
+
+The allowed_start_tolerance of 0.01 rad was exceeded, because the arm drifts and the reversed path starts at the planned end rather than the measured state.
+The controller rejected goals whose last point had nonzero velocity.
+Step 8 failed with START_STATE_INVALID (-26), which /check_state_validity showed was not a bounds, collision, or orientation-constraint problem.
+
+The latest logs show Step 7a (plan only) succeeding. The real failure is executing the stored trajectory ("Failed to move to pouring trajectory"), and the -26 at Step 8 is just a cascade from it. The next step is to log the ExecuteTrajectory accepted/status/error code and check the move_group and controller output at that moment.

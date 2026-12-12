@@ -207,7 +207,7 @@ class MotionPlanner():
 
         return self._client.send_goal_async(goal)
 
-    # BEGIN_CITATION
+    # BEGIN_CITATION [8]
     async def execute_trajectory(self, traj):
         """
         Execute a trajectory.

@@ -658,7 +658,7 @@ class PourNode(Node):
         self.get_logger().error('Vertical movement failed.')
         return False
 
-    # BEGIN_CITATION
+    # BEGIN_CITATION [8]
     def reverse_trajectory(self, traj, current_joints=None):
         """
         Reverse robot trajectory to retrace its path.

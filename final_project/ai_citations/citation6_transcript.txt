@@ -1,22 +1,3 @@
-I rewrote pick_node.py to follow the homework’s 8 steps using MotionPlanner, PlanningScene and RobotState, and I had to fix MotionPlanner.py too. I haven’t run either, because there’s no ROS install in my sandbox. Both files compile and lint clean, so please test with ros2 launch motion pickplace.launch.xml before relying on it. pickplace.launch.xml itself is unchanged.
+You started with a Franka FER that wouldn't launch cleanly: the joint_state_broadcaster and fer_arm_controller spawners failed, and MoveIt then reported a start-state collision, which was likely a symptom of the missing joint states rather than a real collision. I suggested killing stale processes, checking hardware and controller state, and confirming the robot setup (FCI, brakes, real-time kernel).
 
-What pick_node does now
-
-/pick service: the old callback wasn’t async and never awaited anything, and it called undefined attach_object/detach_object. It is now an async callback in its own callback group, so it can’t deadlock on the actions it awaits.
-Planning scene: the table and obstacle are loaded from parameters with PlanningScene.load. The object’s stand-in box is added and attached at step 6 and detached and removed at step 8.
-Motion: MotionPlanner.plan_pose handles the move above the object and the move to the place position. plan_cartesian handles the straight lower and lift moves.
-Robot state: RobotState supplies the current joints and end-effector pose for the lower and lift moves. It also runs an IK reachability check that only logs a warning.
-Defaults: the node now works with no parameters. It uses concrete defaults for the table, obstacle, object and place position, plus a downward grasp orientation. I made these up, so check them against your real setup.
-Removed: the place_position_configured guard that blocked every run, and the identity grasp orientation that wouldn’t point the gripper down.
-Fixes I made in MotionPlanner.py
-These go beyond “edit pick_node”, and they’re your teammates’ code, so tell them.
-
-plan_pose: the position constraint was always placed at the origin, because the goal position was never copied into it. It also targeted fer_manipulator, which isn’t a link, so it now uses fer_hand_tcp.
-Start state: I added planning time, attempts and velocity scaling. I also set start_state.is_diff = True so MoveIt keeps the attached object while planning the move past the obstacle.
-plan_cartesian: it now builds its own request, with the link, frame and collision checking set. The old “execute immediately” path called execute_plan on an unfinished future and would crash.
-execute_plan: it now takes a trajectory (plan.solution) instead of a future.
-Not fixed: plan_named_config is still broken because it can’t resolve named poses. pick_node doesn’t use it.
-Things to check on your end
-
-Gripper: I couldn’t confirm that /fer_gripper/gripper_action exists in demo mode, or whether GripperCommand.position is the full gap or half of it. I kept your width / 2 convention. By default the node skips gripper steps with a warning if the server is missing, so the arm motion can still be demoed. Set require_gripper:=true on the real robot so it fails instead of silently skipping.
-Packaging: I can’t see your setup.py. The launch file needs a pick_node entry point in a package called motion, with the three library classes importable as motion.MotionPlanner, motion.PlanningScene and motion.RobotState.
+You then hit a problem where your gripper code reported failure even though Franka said it succeeded. The cause was likely the strict status == SUCCEEDED and (reached_goal or stalled) check, so I suggested a more tolerant check and then recommended switching to the Grasp action (and Move for free-air motion), which returns an explicit success flag. We covered when you'd actually need GripperCommand for MoveIt compatibility (probably only if your MoveIt config or another package uses it), how to import franka_msgs.action, how to debug the "can't resolve import" error (runtime sourcing vs. an IDE-only issue), and that client in the sketch is just an ActionClient such as self.grasp_client.

@@ -6,6 +6,30 @@
     comparisons, and helped with docstrings, citations, lint fixes, and ROS
     build and test verification for cli.py, depth_check.py, and mount_fit.py.
 
+[2] Claude Sonnet 5.5. Anthropic. Used on December 3. Summary with AI Transcript: ai_citations/citation2_transcript.txt
+    Used to debug pose and invalid goal states.
+
+[3] Claude Sonnet 5.5. Anthropic. Used on December 3. Summary with AI Transcript: ai_citations/citation3_transcript.txt
+    Used to debug an await and async error and an error with hitting joint limits.
+
+[4] Claude Sonnet 5.5. Anthropic. Used on December 5. Summary with AI Transcript: ai_citations/citation4_transcript.txt
+    Used to fix orientation constraint and calculate quaternion.
+
+[5] Claude Sonnet 5.5. Anthropic. Used on December 7. Summary with AI Transcript: ai_citations/citation5_transcript.txt
+    Used to debug integration with YOLO packages and TypeError from pour_node.py.
+
+[6] Claude Sonnet 5.5. Anthropic. Used on December 5. Summary with AI Transcript: ai_citations/citation6_transcript.txt
+    Used to debug errors when starting up Franka and changing to use grasp action.
+
+[7] Claude Sonnet 5.5. Anthropic. Used on December 9.
+    Used to calculate a quaternion for gripper orientation. 
+
+[8] Claude Sonnet 5.5. Anthropic. Used on December 8. Summary with AI Transcript: ai_citations/citation8_transcript.txt
+    Used to debug calling of reverse trajectory function and MoveIt errors.
+
+[9] Claude Sonnet 5.5. Antrhopic. Used on December 9. Summary with AI Transcript: ai_citations/citation9_transcript.txt
+    Used to debug reverse trajectory errors and invalid goal state for mixer.
+
 [16] OpenCV, Camera Calibration and 3D Reconstruction, calibrateRobotWorldHandEye.
     https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html
     Used for the solver call and its input and output transform conventions in mount_fit.py.
