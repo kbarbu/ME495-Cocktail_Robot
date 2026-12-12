@@ -3,7 +3,7 @@
 <package format="3">
   <name>motion</name>
   <version>0.1.0</version>
-  <description>Package that interfaces with ROS API for /move_group in MoveIt 2</description>
+  <description>Package that enables a robot to make a drink using a camera with YOLO</description>
   <maintainer email="karissabarbu2027@u.northwestern.edu">Karissa Barbu</maintainer>
   <license>Apache-2.0</license>
 

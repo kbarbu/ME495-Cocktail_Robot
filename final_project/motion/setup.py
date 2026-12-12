@@ -20,7 +20,7 @@ setup(
     zip_safe=True,
     maintainer='Karissa Barbu',
     maintainer_email='karissabarbu2027@u.northwestern.edu',
-    description='Package that interfaces with ROS API for /move_group in MoveIt 2',
+    description='Package that enables a robot to make a drink using a camera with YOLO',
     license='Apache-2.0',
     extras_require={
         'test': [
