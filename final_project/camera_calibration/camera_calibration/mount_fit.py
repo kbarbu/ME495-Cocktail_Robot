@@ -53,8 +53,8 @@ def evaluate_unknown_mount(observations, size, translation_limit, rotation_limit
         # Shah's robot-world/hand-eye method, selected by the OpenCV flag below.
         tag_gripper_rotation, tag_gripper_xyz, camera_base_rotation, camera_base_xyz = (
             cv2.calibrateRobotWorldHandEye(
-                [pose[:3, :3] for pose in tags[:-1]], [pose[:3, 3] for pose in tags[:-1]],
-                [pose[:3, :3] for pose in robots[:-1]], [pose[:3, 3] for pose in robots[:-1]],
+                [pose[:3, :3] for pose in tags[:-1]], [pose[:3, 3:4] for pose in tags[:-1]],
+                [pose[:3, :3] for pose in robots[:-1]], [pose[:3, 3:4] for pose in robots[:-1]],
                 method=cv2.CALIB_ROBOT_WORLD_HAND_EYE_SHAH,
             )
         )
