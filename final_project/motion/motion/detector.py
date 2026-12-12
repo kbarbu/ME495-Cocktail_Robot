@@ -1,15 +1,27 @@
 """
-Find the objects with the RealSense & YOLO and return their positions in the robot frame.
+Locate objects with a RealSense camera and YOLO in the robot base frame.
+
+YOLO finds each object in the color image. The pixel is then converted to a 3D
+point using the aligned depth image and the camera-to-base transform from
+calibration.json. Positions are collected over several frames and 'averaged', so
+single-frame noise does not matter.
+
+How each object is located:
+    Cup: a smoothed ellipse is fitted to the rim, and its depth is read from a
+        plane fitted along the rim.
+    Bottle: the blue painter's tape marks the point to measure. The color of the
+        tape band at the bottom of the bottle gives its name.
+    Anything else: the center of its YOLO box.
+
 Usage:
     from motion.detector import Detector
 
     det = Detector()
     positions = det.get_positions()
-    # {"Cup": (0.47, 0.10, 0.08), "Bottle_Pink": (0.28, 0.42, 0.13), "Bottle_Red": ..., ...}
+    # {'Cup': (0.47, 0.10, 0.08), 'Bottle_Pink': (0.28, 0.42, 0.13), ...}
     det.close()
 
-Bottles are named by the color of the tape band at the bottom: Bottle_Pink, Bottle_Yellow,
-Bottle_Red, Bottle_Blue, and Bottle_Gray.
+Positions are (x, y, z) in meters in the robot base frame.
 
 """
 
@@ -50,14 +62,43 @@ MAX_RESIDUAL = 0.15
 
 
 def median_depth(depth_m, u, v, half=5):
-    """Median of the valid depths in a small window around (u, v). 0.0 if none."""
+    """
+    Median of the valid depths in a small window around a pixel.
+
+    Args:
+    ----
+    depth_m (np.ndarray): depth image in meters, shape (H, W). 0 means no reading.
+    u (int): pixel column of the window center.
+    v (int): pixel row of the window center.
+    half (int): half-width of the square window, in pixels.
+
+    Returns
+    -------
+    float: median depth in meters, or 0.0 if the window has no valid depth.
+
+    """
     patch = depth_m[max(v - half, 0):v + half + 1, max(u - half, 0):u + half + 1]
     valid = patch[patch > 0]
     return float(np.median(valid)) if valid.size else 0.0
 
 
 def tape_center(img, x1, y1, x2, y2):
-    """Center (u, v) and rect (x, y, w, h) of the blue tape in the YOLO box, or None."""
+    """
+    Find the blue painter's tape inside a bottle's YOLO box.
+
+    Args:
+    ----
+    img (np.ndarray): full BGR color image.
+    x1 (float): left edge of the YOLO box, in pixels.
+    y1 (float): top edge of the YOLO box, in pixels.
+    x2 (float): right edge of the YOLO box, in pixels.
+    y2 (float): bottom edge of the YOLO box, in pixels.
+
+    Returns
+    -------
+    tuple: ((u, v), (x, y, w, h)), the tape center and its bounding rect or None.
+
+    """
     x1 = max(int(x1), 0)
     y1 = max(int(y1), 0)
     hsv = cv.cvtColor(img[y1:int(y2), x1:int(x2)], cv.COLOR_BGR2HSV)
@@ -65,9 +106,6 @@ def tape_center(img, x1, y1, x2, y2):
     mask = cv.morphologyEx(mask, cv.MORPH_OPEN, np.ones((3, 3), np.uint8))
     cs, _ = cv.findContours(mask, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE)
     best = None
-    # tape face is 1 x 0.75 in: wider than tall
-    # for collar 1 use 1.1 < w / h < 2.2
-    # for collar 2 use 1.5 < w / h < 2.7
     for c in cs:
         x, y, w, h = cv.boundingRect(c)
         if (
@@ -85,18 +123,19 @@ def tape_center(img, x1, y1, x2, y2):
 
 def band_roi(x1, y1, x2, y2):
     """
-    Pixel rect (left, top, right, bottom) of the strip at the bottom of a bottle's box.
+    Pixel rect of the strip at the bottom of a bottle's box where the band is.
 
     Args:
     ----
-    x1 ():
-    y1 ():
-    x2 ():
-    y2 ():
+    x1 (float): left edge of the YOLO box, in pixels.
+    y1 (float): top edge of the YOLO box, in pixels.
+    x2 (float): right edge of the YOLO box, in pixels.
+    y2 (float): bottom edge of the YOLO box, in pixels.
 
     Returns
     -------
-    (x1, , x2, )
+    tuple: (left, top, right, bottom) of the strip, in full-image pixels.
+
     """
     x1, y1, x2, y2 = max(int(x1), 0), max(int(y1), 0), int(x2), int(y2)
     bh = y2 - y1
@@ -105,7 +144,19 @@ def band_roi(x1, y1, x2, y2):
 
 def band_color(img, x1, y1, x2, y2):
     """
-    Color name of the tape band at the bottom of a bottle's YOLO box.
+    Color name of the tape band.
+
+    Args:
+    ----
+    img (np.ndarray): full BGR color image.
+    x1 (float): left edge of the YOLO box, in pixels.
+    y1 (float): top edge of the YOLO box, in pixels.
+    x2 (float): right edge of the YOLO box, in pixels.
+    y2 (float): bottom edge of the YOLO box, in pixels.
+
+    Returns
+    -------
+    str: 'Pink', 'Red', 'Yellow', or 'Blue' or 'Gray' if none is found.
 
     """
     bx1, by1, bx2, by2 = band_roi(x1, y1, x2, y2)
@@ -129,7 +180,7 @@ def band_color(img, x1, y1, x2, y2):
 
 def norm(ell):
     """
-    Make axis 1 the long one, so the axes and angle do not swap between frames.
+    Make axis 1 the longer one, so the axes and angle do not swap between frames.
 
     Args:
     ----
@@ -147,7 +198,19 @@ def norm(ell):
 
 
 def ellipse_residual(pts, ell):
-    """Mean distance of edge points from the ellipse, as a fraction of its radius. 0 = perfect."""
+    """
+    Mean distance of edge points from an ellipse, as a fraction of its radius.
+
+    Args:
+    ----
+    pts (np.ndarray): contour points in pixels.
+    ell (tuple): ellipse as ((cx, cy), (a, b), angle).
+
+    Returns
+    -------
+    float: 0.0 means every point lies exactly on the ellipse.
+
+    """
     (cx, cy), (a, b), ang = ell
     t = np.deg2rad(ang)
     d = pts.reshape(-1, 2).astype(np.float32) - (cx, cy)
@@ -158,8 +221,20 @@ def ellipse_residual(pts, ell):
 
 def cup_rim(img, x1, y1, x2, y2, prev=None):
     """
-    Best-fitting rim ellipse ((u, v), (axis1, axis2), angle) in full-image pixels, or None.
-    Prefers one near `prev` (last frame's rim) so it does not switch between contours.
+    Find the cup's rim ellipse in the upper half of its YOLO box.
+
+    Args:
+    ----
+    img (np.ndarray): full BGR color image.
+    x1 (float): left edge of the YOLO box, in pixels.
+    y1 (float): top edge of the YOLO box, in pixels.
+    x2 (float): right edge of the YOLO box, in pixels.
+    y2 (float): bottom edge of the YOLO box, in pixels.
+    prev (tuple): last frame's rim ellipse in full-image pixels, or None.
+
+    Returns
+    -------
+    tuple: ((u, v), (axis1, axis2), angle).
 
     """
     x1, y1, x2, y2 = max(int(x1), 0), max(int(y1), 0), int(x2), int(y2)
@@ -195,17 +270,41 @@ def cup_rim(img, x1, y1, x2, y2, prev=None):
     return None if best is None else best[1]
 
 
+# BEGIN_CITATION [30]
 class RimTracker:
-    """Keeps the last good rim and smooths it, so one bad frame does not make it jump."""
+    """Keeps the last good rim and smooths it, so one bad frame does not make it jitter."""
 
     def __init__(self, alpha=0.15, max_missed=15):
-        # lower alpha = steadier but slower to follow
+        """
+        Set up an empty tracker.
+
+        Args:
+        ----
+        alpha (float): smoothing factor in (0, 1]. Lower is steadier but slower
+            to follow the cup.
+        max_missed (int): number of consecutive frames without a rim before the
+            held rim is dropped.
+
+        """
         self.alpha = alpha
         self.max_missed = max_missed
         self.state = None
         self.missed = 0
 
     def update(self, img, box):
+        """
+        Look for the rim in this frame and blend it into the tracked one.
+
+        Args:
+        ----
+        img (np.ndarray): full BGR color image.
+        box (tuple): the cup's YOLO box as (x1, y1, x2, y2), in pixels.
+
+        Returns
+        -------
+        tuple: the smoothed rim ellipse ((u, v), (axis1, axis2), angle), or None.
+
+        """
         meas = cup_rim(img, *box, prev=self.state)
         if meas is None:
             # hold the last rim for a few frames
@@ -231,10 +330,17 @@ class RimTracker:
 
 def rim_depth(depth_m, ellipse):
     """
-    Depth (m) at the center of the rim, or 0.0. The rim is solid but the clear cup is not, so
-    a plane is fitted through the depths in a thin band along the rim outline and read at the
-    center. That way it does not matter which parts of the rim happen to have depth this frame
-    (the near edge of the rim is closer than the far edge, so a plain median would shift).
+    Depth in meters at the center of the rim, or 0.0.
+
+    Args:
+    ----
+    depth_m (np.ndarray): depth image in meters, shape (H, W). 0 means no reading.
+    ellipse (tuple): rim as ((u, v), (axis1, axis2), angle), in pixels and degrees.
+
+    Returns
+    -------
+    float: depth in meters at the rim center, or 0.0.
+
     """
     (u, v), (a, b), ang = ellipse
     hh, ww = depth_m.shape
@@ -268,20 +374,42 @@ def rim_depth(depth_m, ellipse):
 
 def robust_xyz(points, trim=0.3):
     """
-    Per-axis mean after dropping the lowest and highest `trim` fraction of the samples.
-    Steadier than a median (which snaps to the sensor's 1 mm steps) and still ignores outliers.
+    Per-axis mean after dropping the lowest and highest `trim` fraction of samples.
+
+    Steadier than a median (which snaps to the sensor's 1 mm steps) and still
+    ignores outliers.
+
+    Args:
+    ----
+    points (list): samples, each an (x, y, z) sequence.
+    trim (float): fraction to drop from each end, per axis.
+
+    Returns
+    -------
+    tuple: (x, y, z) as floats.
 
     """
     a = np.sort(np.array(points), axis=0)
     k = int(len(a) * trim)
     return tuple(float(v) for v in a[k:len(a) - k].mean(axis=0))
+    # END_CITATION [30]
 
 
 class Detector:
-    """Class for detecting objects."""
+    """Finds the cup and bottles with a RealSense and YOLO, in the robot frame."""
 
     def __init__(self, weights=None, calibration=None, conf=0.65, show=False):
-        """weights / calibration: file paths; default is best.pt and calibration.json."""
+        """
+        Load the model and calibration, and start the RealSense pipeline.
+
+        Args:
+        ----
+        weights (str): path to the YOLO weights file.
+        calibration (str): path to a JSON file with the 4x4 camera-to-base transform, 'Tbc'.
+        conf (float): minimum YOLO confidence for a detection.
+        show (bool): if True, open a window with the annotated frames.
+
+        """
         weights = Path(weights) if weights else HERE / 'models' / 'best.pt'
         calibration = Path(calibration) if calibration else HERE / 'models' / 'calibration.json'
         self.model = YOLO(str(weights))
@@ -290,10 +418,11 @@ class Detector:
         self.conf = conf
         self.show = show
         self.rim_tracker = RimTracker()
-        # RealSense depth filters: smooth each pixel's depth over space and over recent frames
+        # smooth each pixel's depth over space and over recent frames
         self.spatial = rs.spatial_filter()
         self.temporal = rs.temporal_filter()
 
+        # BEGIN_CITATION [24]
         self.pipe = rs.pipeline()
         config = rs.config()
         config.enable_stream(rs.stream.depth, 640, 480, rs.format.z16, 30)
@@ -304,11 +433,20 @@ class Detector:
         self.align = rs.align(rs.stream.color)
 
     def close(self):
+        """Stop the camera pipeline and close any debug windows."""
         self.pipe.stop()
         cv.destroyAllWindows()
+        # END_CITATION [24]
 
     def one_frame(self):
-        """Detections in one frame."""
+        """
+        Detect objects in a single camera frame.
+
+        Returns
+        -------
+        list: (name, xyz, band) tuples.
+
+        """
         aligned = self.align.process(self.pipe.wait_for_frames())
         color, depth = aligned.get_color_frame(), aligned.get_depth_frame()
         if not color or not depth:
@@ -370,7 +508,17 @@ class Detector:
 
     def get_positions(self, seconds=15.0, min_samples=MIN_SAMPLES):
         """
-        Watch for seconds, and return each position as the median over all frames.
+        Watch for a while and return each object's position.
+
+        Args:
+        ----
+        seconds (float): how long to collect frames.
+        min_samples (int): number of frames an object must appear in to be reported.
+
+        Returns
+        -------
+        dict: name -> (x, y, z) in meters, in the robot base frame.
+
         """
         # start each call fresh, in case the cup was moved since the last one
         self.rim_tracker = RimTracker()
@@ -403,24 +551,13 @@ class Detector:
         pairs = sorted(((n, gi, color) for gi, v in enumerate(votes) for color, n in v.items()),
                        reverse=True)
         label = {}
-        for n, gi, color in pairs:
+        for _, gi, color in pairs:
             if gi not in label and color not in label.values():
                 label[gi] = color
         for gi, g in enumerate(groups):
             color = label.get(gi, f'Unknown{gi + 1}')
             result[f'Bottle_{color}'] = robust_xyz([p for p, _ in g])
         return result
-
-
-d = None
-
-
-def detect_objects(seconds=1.0):
-    """One-call version: opens the camera, then returns the positions dict."""
-    global d
-    if d is None:
-        d = Detector()
-    return d.get_positions(seconds)
 
 
 if __name__ == '__main__':

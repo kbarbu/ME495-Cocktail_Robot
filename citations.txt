@@ -35,3 +35,30 @@
     Assisted with reviewing test_pour_interfaces.py, updating the missing-detection
     test to use the current Paloma callback, documenting the test inputs, and
     verifying the seven offline cases with mocked detections and motion calls.
+
+[24] Code copied from the Hackathon for using the realsense and modified for this project
+
+[25] AprilTag: https://github.com/AprilRobotics/apriltag-imgs/blob/master/tagStandard41h12/tag41_12_00152.png
+
+[26] https://docs.ultralytics.com/usage/python
+    Used on ~November 30
+
+[27] https://docs.ultralytics.com/modes/train
+    Used on ~November 30
+
+[28] Used for labeling our objects and downloading our data set 
+    https://app.roboflow.com 
+    Used on ~November 30
+
+[29] Claude Sonnet 5.5. Anthropic. Used on 12/8/2026.
+    Created docs/robot.py and docs/index.html
+    I setup the database myself and just added docstrings to robot.py. All else was genAI
+    Photos were taken off the internet
+
+[30] Claude Sonnet 5.5. Anthropic. Used on 12/8/2026.
+    Edited my orignal file to make the cup's rim detection better in detector.py
+
+[31] Claude Sonnet 5.5. Anthropic. Used on 12/7/2026.
+    Had the genAI take my initial test.py (not in this repo since it was used for testing vision) that I was using for YOLO 
+    and modify it to work as functions instead of just a script. The detector.py file was generated from my original code and 
+    then I made edits on top of it like for tuning, other features, and updates.
