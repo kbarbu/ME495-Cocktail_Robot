@@ -9,8 +9,8 @@ https://youtu.be/z2Kwc_0eRWs
 1. ssh into station and run `ros2 launch franka_fer_moveit_config real.launch.py use_rviz:=false robot_ip:=panda.robot` to start the controllers and moveit.
 2. On laptop, run `ros2 launch franka_fer_moveit_config moveit_rviz.launch.py robot_ip:=panda.robot` to launch Rviz.
 3. In a separate terminal, run `ros2 run motion pour_node` to run pour_node.
-4. In a third terminal, run `python3 src/F26_hw3_Group1/docs/robot.py` to connect to the web server for users to submit their drinks online.
-    Note: If running locally, run `ros2 service call /make_[drink_name] std_srvs/srv/Trigger` to start a drink order.
+4. In a third terminal, run `python3 src/F26_hw3_Group1/docs/robot.py` to connect to the [web server](https://me495-embeddedsystems.github.io/F26_hw3_Group1/) for users to submit their drinks online. The web-app runs continuously and there is no setup required to have it working.
+    - Note: If running locally, run `ros2 service call /make_[drink_name] std_srvs/srv/Trigger` to start a drink order.
 
 ## Overall System
 This project uses one RealSense camera and computer vision through the ultralytics YOLO package to detect the bottles based on the color tape at the bottom of each bottle. After receiving a drink order from a service call, the Franka arm will pick up and pour the required bottles of juice based on the predetermined recipe. This pouring position is determined from the cup position received from computer vision. The Franka also has the additional feature to pick up a battery-powered mixer and mix the drink after it has been made.
@@ -18,7 +18,7 @@ This project uses one RealSense camera and computer vision through the ultralyti
 ## Pour Node
 The main node of this project is "pour_node" which controls the movement of the robot to pickup and pour each drink.
 
-## Python environment setup
+# Python environment setup
 
 Our vision code needs some extra pip packages. We install them into a separate ROS 2 workspace and source it underneath the project workspace. This follows the "Direct Into A Workspace" method from the
 [course notes](https://nu-msr.github.io/ros_notes/ros2/howto/pip.html).
@@ -37,16 +37,16 @@ Our vision code needs some extra pip packages. We install them into a separate R
    source install/setup.bash
    ```
 
-2. Install the pip packages into that workspace (not with plain `pip install`):
+2. Install the pip packages into the `py` workspace (not with plain `pip install`):
 
    ```bash
    PREFIX=$(ros2 pkg prefix py_venv) && PYTHONUSERBASE=$PREFIX pip3 install --user --break-system-packages -r <path-to-this-repo>/requirements.txt
    ```
 
-3. Build the project workspace for this repo where `hw3-group` is the name of your other workspace running this repo:
+3. Build the project workspace for this repo where `hw3-group` is the name of your workspace:
 
    ```bash
-   cd ~/ws/hw3-group
+   cd ~/ws/<hw3-group>
    source ~/ws/py/install/setup.bash
    colcon build
    ```
@@ -54,7 +54,7 @@ Our vision code needs some extra pip packages. We install them into a separate R
 4. Check that it worked:
 
    ```bash
-   source ~/ws/hw3-group/install/setup.bash
+   source ~/ws/<hw3-group>/install/setup.bash
    python3 -c "import ultralytics, pyrealsense2; print('ok')"
    ```
 
@@ -63,7 +63,7 @@ Our vision code needs some extra pip packages. We install them into a separate R
 ```bash
 source /opt/ros/<distro>/setup.bash
 source ~/ws/py/install/setup.bash
-source ~/ws/hw3-group/install/setup.bash
+source ~/ws/<hw3-group>/install/setup.bash
 ```
 
 Keep this order: each workspace sits on top of the one before it.
@@ -77,7 +77,7 @@ Keep this order: each workspace sits on top of the one before it.
 - `best.pt` (YOLO weights) and `calibration.json` must be next to `detector.py`, or installed
   with the package (see `data_files` in `setup.py`).
 
-## Camera calibration
+# Camera calibration
 
 The demo uses the saved camera-to-robot transform in
 `final_project/motion/motion/models/calibration.json`. Its `Tbc` matrix maps
