@@ -111,9 +111,9 @@ ros2 run camera_calibration calibrate --help
 
 ### Verify camera calibration with OpenCV 5.1.0
 
-From the ROS workspace root, source the workspace, complete the dependency
-check above, and run the commands below. They load OpenCV 5.1.0 from a
-temporary directory, confirm the version, and run the calibration tests.
+The calibration suite passed with OpenCV 4.10.0 and 5.1.0. The commands
+below load OpenCV 5.1.0 from a temporary directory, confirm the version,
+and run the calibration tests without hardware.
 
 ```bash
 (
