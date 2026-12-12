@@ -167,7 +167,7 @@ Rejected captures and recorded repeats do not count. Collect at least six
 accepted poses, rotating the wrist about at least two axes, then press **Q**.
 The last accepted pose is held out for validation.
 
-### Use a new calibration
+### Review and install the new calibration
 
 Review `$RUN_DIR/calibration.json` before replacing the demo calibration.
 Only proceed when the report status is `checks_passed_lab_review_required`
